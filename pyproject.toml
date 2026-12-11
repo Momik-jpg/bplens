@@ -7,7 +7,7 @@ name = "bplens"
 version = "0.1.0"
 description = "Read Unreal Engine Blueprints (.uasset) as text: git diffs, code review and AI agents. No editor needed."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Momik" }]
 keywords = ["unreal", "unreal-engine", "blueprint", "uasset", "git", "diff", "mcp", "gamedev"]

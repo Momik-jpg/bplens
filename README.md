@@ -51,7 +51,7 @@ on AnyDamage(Damage: float, DamageType: DamageType, InstigatedBy: Controller, Da
 
 ## Install
 
-You need Python 3.9 or newer.
+You need Python 3.10 or newer.
 
 ```sh
 pip install git+https://github.com/Momik-jpg/bplens
@@ -114,7 +114,7 @@ jobs:
         with:
           fetch-depth: 0
           lfs: true
-      - uses: Momik-jpg/bplens@v0.1.0
+      - uses: Momik-jpg/bplens@main
 ```
 
 The action posts one comment per pull request with a diff for each changed Blueprint and updates it on every push. The same report goes to the job summary.

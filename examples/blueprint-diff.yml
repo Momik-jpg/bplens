@@ -14,4 +14,4 @@ jobs:
         with:
           fetch-depth: 0
           lfs: true          # most Unreal repos keep .uasset files in Git LFS
-      - uses: Momik-jpg/bplens@v0.1.0
+      - uses: Momik-jpg/bplens@main
