@@ -1,0 +1,17 @@
+# Copy to .github/workflows/blueprint-diff.yml in your Unreal project.
+name: Blueprint diff
+on:
+  pull_request:
+    paths: ["**.uasset"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  bplens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true          # most Unreal repos keep .uasset files in Git LFS
+      - uses: Momik-jpg/bplens@v0.1.0

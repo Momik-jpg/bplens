@@ -1,0 +1,26 @@
+Blueprint Helm_BP : Actor
+
+components:
+  Scene: SceneComponent
+    PawnBlockingCollision1: BoxComponent
+    PawnBlockingCollision2: BoxComponent
+    PawnBlockingCollision3: BoxComponent
+    PawnBlockingCollision4: BoxComponent
+    PawnBlockingCollision5: BoxComponent
+    PawnBlockingCollision6: BoxComponent
+    PawnBlockingCollision7: CapsuleComponent
+    Stand: StaticMeshComponent
+    Wheel: GrippableStaticMeshComponent
+    WheelConstraint: ChildActorComponent
+
+variables:
+  WinchConstraintInstance: WinchConstraint_BP
+
+=== Function: GetSteeringAngle ===
+function GetSteeringAngle() -> (SteeringAngle: float):
+  return SteeringAngle=((WinchConstraintInstance.GetRotationAlpha() * 2.0) - 1.0)
+
+=== Function: UserConstructionScript ===
+function UserConstructionScript():
+  Cast to WinchConstraint_BP(WheelConstraint.ChildActor)
+  WinchConstraintInstance = AsWinch Constraint BP

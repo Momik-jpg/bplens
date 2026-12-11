@@ -1,0 +1,8 @@
+Blueprint BP_Actor_Empty : Actor
+
+components:
+  DefaultSceneRoot: SceneComponent
+
+=== Function: UserConstructionScript ===
+function UserConstructionScript():
+  pass

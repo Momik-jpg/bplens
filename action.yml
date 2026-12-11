@@ -1,0 +1,96 @@
+name: "Blueprint Diff (bplens)"
+description: "Post readable diffs of changed Unreal Engine Blueprints (.uasset) as a pull request comment."
+author: "Momik-jpg"
+branding:
+  icon: "git-pull-request"
+  color: "blue"
+
+inputs:
+  github-token:
+    description: "Token used to post the comment."
+    default: ${{ github.token }}
+  base:
+    description: "Base revision to compare against. Defaults to the pull request base branch."
+    default: ""
+  comment:
+    description: "Post or update a pull request comment ('true' or 'false'). The report always goes to the job summary."
+    default: "true"
+
+outputs:
+  changed:
+    description: "'true' when at least one Blueprint changed."
+    value: ${{ steps.report.outputs.changed }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install bplens
+      shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}"
+
+    - name: Build Blueprint report
+      id: report
+      shell: bash
+      env:
+        BASE_INPUT: ${{ inputs.base }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        base="$BASE_INPUT"
+        if [ -z "$base" ]; then
+          git fetch --no-tags --quiet origin "$BASE_REF" || true
+          base="origin/$BASE_REF"
+        fi
+        bplens changed --base "$base" --head HEAD --quiet-empty > "$RUNNER_TEMP/bplens.md"
+        if [ -s "$RUNNER_TEMP/bplens.md" ]; then
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/bplens.md" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+          echo "No Blueprint logic changes." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Comment on pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        CHANGED: ${{ steps.report.outputs.changed }}
+      run: |
+        python - <<'PY'
+        import json, os, subprocess
+        path = os.path.join(os.environ["RUNNER_TEMP"], "bplens.md")
+        body = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+        marker = "<!-- bplens-report -->"
+        if os.environ["CHANGED"] != "true":
+            body = "No Blueprint logic changes in this pull request."
+        if len(body) > 60000:
+            body = body[:60000] + "\n\n…report truncated, see the job summary for the full diff.\n"
+        body = marker + "\n" + body
+        repo, pr = os.environ["REPO"], os.environ["PR"]
+        def gh(*args, data=None):
+            r = subprocess.run(["gh", "api", *args], input=data, capture_output=True, text=True)
+            if r.returncode != 0:
+                raise SystemExit(r.stderr)
+            return json.loads(r.stdout or "null")
+        existing = None
+        page = 1
+        while True:
+            comments = gh(f"repos/{repo}/issues/{pr}/comments?per_page=100&page={page}")
+            for c in comments:
+                if marker in (c.get("body") or ""):
+                    existing = c["id"]
+            if len(comments) < 100:
+                break
+            page += 1
+        payload = json.dumps({"body": body})
+        if existing:
+            gh("-X", "PATCH", f"repos/{repo}/issues/comments/{existing}", "--input", "-", data=payload)
+        elif os.environ["CHANGED"] == "true":
+            gh("-X", "POST", f"repos/{repo}/issues/{pr}/comments", "--input", "-", data=payload)
+        PY

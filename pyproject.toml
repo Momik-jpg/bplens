@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bplens"
+version = "0.1.0"
+description = "Read Unreal Engine Blueprints (.uasset) as text: git diffs, code review and AI agents. No editor needed."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Momik" }]
+keywords = ["unreal", "unreal-engine", "blueprint", "uasset", "git", "diff", "mcp", "gamedev"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Topic :: Software Development :: Version Control :: Git",
+  "Topic :: Games/Entertainment",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Momik-jpg/bplens"
+
+[project.scripts]
+bplens = "bplens.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

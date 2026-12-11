@@ -1,0 +1,357 @@
+Blueprint BP_DecoderTest : Actor
+
+components:
+  DefaultSceneRoot: SceneComponent
+
+variables:
+  ActorRef: Actor
+  AxisThreshold: float
+  FloatA: float
+  FloatB: float
+  IntArray: Array<int>
+  LeftAxis: float
+  OverlappingActors: Array<Actor>
+  RightAxis: float
+  SampleName: name
+  SampleString: string
+  bGateA: bool
+  bGateB: bool
+  bGateC: bool
+
+=== Event Graph: EventGraph ===
+on BeginPlay():
+  // A linear event, two calls one after the other
+  PrintString()
+  SetActorTickEnabled(bEnabled=true)
+
+on Conv_DirectDoOnce_A():
+  // Two events converging on one shared DoOnce, wired straight into its exec pin
+  DoOnce()  @DoOnce#6
+  PrintString(InString="Conv direct")
+
+on Conv_DirectDoOnce_B():
+  goto DoOnce#6
+
+on Conv_DivergentTail_A():
+  // Two events each run their own Sequence whose then-0 converges on one shared node, then whose then-1 continues to event-specific content
+  sequence:
+    [0]:
+      PrintString(InString="Shared mid")  @PrintString#17
+    [1]:
+      PrintString(InString="A tail")
+
+on Conv_DivergentTail_B():
+  // Two events each run their own Sequence whose then-0 converges on one shared node, then whose then-1 continues to event-specific content
+  sequence:
+    [0]:
+      goto PrintString#17
+    [1]:
+      PrintString(InString="B tail")
+
+on Conv_SharedCall_A():
+  // Two events converging on one shared call, no gate or macro between them
+  PrintString(InString="Shared call")  @PrintString#12
+
+on Conv_SharedCall_B():
+  goto PrintString#12
+
+on Conv_SharedFlipFlop_A():
+  // Two events converging on one shared FlipFlop
+  FlipFlop()  @FlipFlop#7
+    on A:
+      PrintString(InString="Flip")
+    on B:
+      PrintString(InString="Flop")
+
+on Conv_SharedFlipFlop_B():
+  goto FlipFlop#7
+
+on Conv_SharedSequence_A():
+  // Two events converging on one shared two-pin Sequence
+  sequence:  @ExecutionSequence#2
+    [0]:
+      PrintString(InString="Seq 0")
+    [1]:
+      PrintString(InString="Seq 1")
+
+on Conv_SharedSequence_B():
+  goto ExecutionSequence#2
+
+on Latch_DoOnce():
+  // A DoOnce that gets Reset later in the same call
+  DoOnce()  @DoOnce#1
+  PrintString(InString="Once")
+  sequence:
+    [0]:
+      DoOnce#1.Reset()
+    [1]:
+      PrintString(InString="Reset done")
+
+on Latch_DoOnceInForEach():
+  // A DoOnce inside a loop body
+  ForEachLoop(Array=IntArray):
+    DoOnce()
+    PrintString(InString=Array Element)
+
+on Latch_FlipFlop():
+  // A FlipFlop alternating between A and B
+  FlipFlop()
+    on A:
+      PrintString(InString="A")
+    on B:
+      PrintString(InString="B")
+
+on Latent_OneDelay():
+  // A single Delay with calls before and after
+  PrintString(InString="Before")
+  Delay(Duration=0.5)
+  PrintString(InString="After")
+
+on Latent_TwoDelays():
+  // Two Delays chained, with calls in between and after
+  PrintString(InString="A")
+  Delay(Duration=0.1)
+  PrintString(InString="B")
+  Delay(Duration=0.2)
+  PrintString(InString="C")
+
+on OnLeftAxis(Axis: float):
+  // Left side of a paired axis input. Above the threshold runs Attempt, dropping below resets Attempt and runs Release.
+  LeftAxis = Axis
+  if LeftAxis >= AxisThreshold:
+    DoOnce()  @DoOnce#2
+    Attempt(bIsLeft=true)
+    DoOnce#4.Reset()
+  else:
+    sequence:
+      [0]:
+        DoOnce#2.Reset()
+      [1]:
+        DoOnce(Start Closed=true)  @DoOnce#4
+        Release(bIsLeft=true)
+
+on OnLeftReleased():
+  goto DoOnce#4
+
+on OnRightAxis(Axis: float):
+  // Mirror of the left side, calling the shared Attempt and Release with bIsLeft = false
+  RightAxis = Axis
+  if RightAxis >= AxisThreshold:
+    DoOnce()  @DoOnce#5
+    Attempt()
+    DoOnce#3.Reset()
+  else:
+    sequence:
+      [0]:
+        DoOnce#5.Reset()
+      [1]:
+        DoOnce(Start Closed=true)  @DoOnce#3
+        Release()
+
+on OnRightReleased():
+  goto DoOnce#3
+
+on Tick(DeltaSeconds: float):
+  // An IsValid check as the event's only logic, with valid and not-valid branches
+  IsValid(InputObject=ActorRef)
+    on Is Valid:
+      PrintString(InString="Valid")
+    on Is Not Valid:
+      PrintString(InString="Invalid")
+
+=== Function: Attempt ===
+function Attempt(bIsLeft: bool):
+  PrintString(InString=bIsLeft)
+
+=== Function: Cast_SuccessFail ===
+function Cast_SuccessFail():
+  // A cast with both the Success and Failed pins wired
+  Cast to StaticMeshActor(ActorRef)
+    on CastFailed:
+      PrintString(InString="Not-mesh")
+  PrintString(InString="Mesh")
+
+=== Function: If_EmptyArms ===
+function If_EmptyArms():
+  if bGateA:
+    pass
+
+=== Function: If_NestedInElse ===
+function If_NestedInElse():
+  // A branch whose else holds a second branch
+  if bGateA:
+    PrintString(InString="Y")
+  else:
+    if bGateB:
+      PrintString(InString="Yb")
+    else:
+      PrintString(InString="Nn")
+
+=== Function: If_ThenElse ===
+function If_ThenElse():
+  // A branch with both pins wired
+  if bGateA:
+    PrintString(InString="Y")
+  else:
+    PrintString(InString="N")
+
+=== Function: If_ThenOnly ===
+function If_ThenOnly():
+  if bGateA:
+    PrintString(InString="Yes")
+
+=== Function: IsValid_InSequence ===
+function IsValid_InSequence():
+  // An IsValid wired as the middle pin of a Sequence, with prints before and after
+  sequence:
+    [0]:
+      PrintString(InString="A")
+    [1]:
+      IsValid(InputObject=ActorRef)
+        on Is Valid:
+          PrintString(InString="Valid")
+        on Is Not Valid:
+          PrintString(InString="Invalid")
+    [2]:
+      PrintString(InString="C")
+
+=== Function: IsValid_Standalone ===
+function IsValid_Standalone():
+  // A standalone IsValid with valid and not-valid branches
+  IsValid(InputObject=ActorRef)
+    on Is Valid:
+      PrintString(InString="Valid")
+    on Is Not Valid:
+      PrintString(InString="Invalid")
+
+=== Function: Linear_ThreeCalls ===
+function Linear_ThreeCalls():
+  // Three calls in a row
+  PrintString(InString="A")
+  PrintString(InString="B")
+  PrintString(InString="C")
+
+=== Function: Loop_ForEachInt ===
+function Loop_ForEachInt():
+  // A ForEach over an int array
+  ForEachLoop(Array=IntArray):
+    PrintString(InString=Array Element)
+
+=== Function: Loop_ForEachItemName ===
+function Loop_ForEachItemName():
+  local GrabbedActors: Array<Actor>
+  // A ForEach whose item name comes from the array name (GrabbedActors)
+  ForEachLoop(Array=GrabbedActors):
+    PrintString(InString=GetDisplayName(Object=Array Element))
+
+=== Function: Loop_ForEachNested ===
+function Loop_ForEachNested():
+  // A ForEach nested inside another ForEach
+  ForEachLoop(Array=OverlappingActors):
+    ForEachLoop(Array=IntArray):
+      PrintString(InString=Array Element)
+
+=== Function: Loop_ForEachWithBreak ===
+function Loop_ForEachWithBreak():
+  // A ForEach that breaks out of the body partway through
+  ForEachLoopWithBreak(Array=IntArray):  @ForEachLoopWithBreak#0
+    if Array Element > 5:
+      ForEachLoopWithBreak#0.Break()
+    else:
+      PrintString(InString=Array Element)
+
+=== Function: Loop_ForSimple ===
+function Loop_ForSimple():
+  // An index for-loop with no break, then a call afterwards
+  ForLoop(LastIndex=3):
+    PrintString(InString=Index)
+  PrintString(InString="Done")
+
+=== Function: Loop_ForWithBreak ===
+function Loop_ForWithBreak():
+  // A for-loop that breaks out partway through the body
+  ForLoopWithBreak(LastIndex=9):  @ForLoopWithBreak#2
+    if Index == 5:
+      ForLoopWithBreak#2.Break()
+    else:
+      PrintString(InString=Index)
+  PrintString(InString="Done")
+
+=== Function: Loop_While ===
+function Loop_While():
+  local LoopCounter: int
+  // A while-loop driven by a counter
+  WhileLoop(Condition=(LoopCounter < 5)):
+    IncrementInt(Value=LoopCounter)
+  PrintString(InString="Done")
+
+=== Function: Release ===
+function Release(bIsLeft: bool):
+  PrintString(InString=bIsLeft)
+
+=== Function: Seq_FivePin ===
+function Seq_FivePin():
+  // A five-pin Sequence
+  sequence:
+    [0]:
+      PrintString(InString="A")
+    [1]:
+      PrintString(InString="B")
+    [2]:
+      PrintString(InString="C")
+    [3]:
+      PrintString(InString="D")
+    [4]:
+      PrintString(InString="E")
+
+=== Function: Seq_TwoPin ===
+function Seq_TwoPin():
+  // A two-pin Sequence
+  sequence:
+    [0]:
+      PrintString(InString="A")
+    [1]:
+      PrintString(InString="B")
+
+=== Function: Seq_WithEmptyPin ===
+function Seq_WithEmptyPin():
+  // A four-pin Sequence with the third pin left disconnected
+  sequence:
+    [0]:
+      PrintString(InString="A")
+    [1]:
+      PrintString(InString="B")
+    [3]:
+      PrintString(InString="D")
+
+=== Function: Switch_OnByteEnum ===
+function Switch_OnByteEnum():
+  local Colour: ETestColour = NewEnumerator1
+  // A switch on a custom Enum
+  switch Colour:
+    case Red:
+      PrintString(InString="Red")
+    case Green:
+      PrintString(InString="Green")
+    case Blue:
+      PrintString(InString="Blue")
+
+=== Function: Switch_OnInt ===
+function Switch_OnInt():
+  local Current: int = 2
+  // A switch on an int, four cases and a default
+  switch Current:
+    case Default:
+      PrintString(InString="Default")
+    case 0:
+      PrintString(InString="Zero")
+    case 1:
+      PrintString(InString="One")
+    case 2:
+      PrintString(InString="Two")
+    case 3:
+      PrintString(InString="Three")
+
+=== Function: UserConstructionScript ===
+function UserConstructionScript():
+  pass

@@ -1,0 +1,11 @@
+Blueprint BP_Actor_Simple : Actor
+
+components:
+  DefaultSceneRoot: SceneComponent
+
+=== Event Graph: EventGraph ===
+(empty)
+
+=== Function: UserConstructionScript ===
+function UserConstructionScript():
+  pass

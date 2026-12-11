@@ -1,0 +1,4 @@
+WidgetBlueprint WBP_AnimTest : UserWidget
+
+=== Event Graph: EventGraph ===
+(empty)
