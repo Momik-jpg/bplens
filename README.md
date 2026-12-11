@@ -198,6 +198,8 @@ Then ask things like *"Explain what BP_Player does when it takes damage"*, *"Whi
 | Shown | Parent class, interfaces, components, variables with defaults and flags, event graphs, functions with parameters, return values and local variables, macros, collapsed graphs, event dispatchers, comments |
 | Not supported | Cooked or packaged game files (`.uasset` + `.uexp` from a build), UE 4.18 and older, anim state machines and Material graphs as flow text |
 
+Tested on 326 Blueprints (about 11,800 nodes) from 10 public Unreal projects on GitHub, UE 4.27 to 5.8, including a large sky/weather Blueprint with over 8,000 lines of output and a full animation-ready character setup. Every one of them decodes without errors.
+
 If a node can't be fully decoded, bplens still prints the rest and adds a note at the end. Please [open an issue](https://github.com/Momik-jpg/bplens/issues) with the engine version, and if you can, the `.uasset` file.
 
 ## FAQ

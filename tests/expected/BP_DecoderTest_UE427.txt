@@ -153,11 +153,10 @@ on OnRightReleased():
 
 on Tick(DeltaSeconds: float):
   // An IsValid check as the event's only logic, with valid and not-valid branches
-  IsValid(InputObject=ActorRef)
-    on Is Valid:
-      PrintString(InString="Valid")
-    on Is Not Valid:
-      PrintString(InString="Invalid")
+  if IsValid(ActorRef):
+    PrintString(InString="Valid")
+  else:
+    PrintString(InString="Invalid")
 
 === Function: Attempt ===
 function Attempt(bIsLeft: bool):
@@ -207,22 +206,20 @@ function IsValid_InSequence():
     [0]:
       PrintString(InString="A")
     [1]:
-      IsValid(InputObject=ActorRef)
-        on Is Valid:
-          PrintString(InString="Valid")
-        on Is Not Valid:
-          PrintString(InString="Invalid")
+      if IsValid(ActorRef):
+        PrintString(InString="Valid")
+      else:
+        PrintString(InString="Invalid")
     [2]:
       PrintString(InString="C")
 
 === Function: IsValid_Standalone ===
 function IsValid_Standalone():
   // A standalone IsValid with valid and not-valid branches
-  IsValid(InputObject=ActorRef)
-    on Is Valid:
-      PrintString(InString="Valid")
-    on Is Not Valid:
-      PrintString(InString="Invalid")
+  if IsValid(ActorRef):
+    PrintString(InString="Valid")
+  else:
+    PrintString(InString="Invalid")
 
 === Function: Linear_ThreeCalls ===
 function Linear_ThreeCalls():

@@ -219,8 +219,8 @@ def read_node_pins(pkg: Package, start: int, end: int) -> list[Pin] | None:
                     continue
                 pkg._pin_layout = lay
                 return pins
-        elif data[pos : pos + 8] == b"\0" * 8 and pos + 8 <= end:
-            # Node without pins: deprecated count 0, pin count 0.
-            pass
         pos += 1
+    tail = data[start:end]
+    if len(tail) <= 32 and not tail.strip(b"\0"):
+        return []  # node without pins (e.g. an unused tunnel)
     return None

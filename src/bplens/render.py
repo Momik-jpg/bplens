@@ -235,6 +235,9 @@ def node_title(node: Node, bp: Blueprint) -> str:
         return "ConstructObject"
     if cls == "EdGraphNode_Comment":
         return "Comment"
+    if cls == "K2Node_Composite":
+        g = p.get("BoundGraph")
+        return f"Collapsed {bp.ref_name(g)}" if isinstance(g, Ref) else "Collapsed"
     if "FunctionReference" in p or "ProxyFactoryFunctionName" in p:
         return call_name(node, bp)
     t = cls.replace("K2Node_", "").replace("AnimGraphNode_", "")
@@ -460,6 +463,9 @@ class GraphRenderer:
             obj = [p for p in node.pins if p.is_input and not p.is_exec]
             src = self.input_expr(obj[0], depth) if obj else "?"
             return f"{title}({src})"
+        if cls in ("K2Node_CallDelegate", "K2Node_AddDelegate", "K2Node_RemoveDelegate",
+                   "K2Node_AssignDelegate", "K2Node_ClearDelegate", "K2Node_Composite"):
+            return f"{title}(" + ", ".join(self.args(node, depth)) + ")"
         if "FunctionReference" in node.props or cls.startswith("K2Node_Call"):
             fn = call_name(node, self.bp)
             if cls == "K2Node_CallParentFunction":
@@ -509,6 +515,30 @@ class GraphRenderer:
                     self.walk(fn, indent + 1, set(chain), box, self.follow_pin(f))
                 return
 
+            valid_check = None
+            if cls == "K2Node_VariableGet" and outs:
+                valid_check = self.target_prefix(node, 0) + node_title(node, self.bp)
+            elif cls == "K2Node_MacroInstance" and node_title(node, self.bp) == "IsValid":
+                obj = [p for p in node.pins if p.is_input and not p.is_exec]
+                valid_check = (self.input_expr(obj[0], 0) if obj else None) or "?"
+            if valid_check is not None:
+                yes = next((p for p in outs if p.name in ("then", "Is Valid")), None)
+                no = next((p for p in outs if p.name in ("else", "Is Not Valid")), None)
+                yn, nn = (self.follow(yes) if yes else None), (self.follow(no) if no else None)
+                if yn is None and nn is not None:
+                    self.emit(indent, f"if not IsValid({valid_check}):{anchor}{comment}")
+                    self.walk(nn, indent + 1, set(chain), box, self.follow_pin(no))
+                    return
+                self.emit(indent, f"if IsValid({valid_check}):{anchor}{comment}")
+                if yn:
+                    self.walk(yn, indent + 1, set(chain), box, self.follow_pin(yes))
+                else:
+                    self.emit(indent + 1, "pass")
+                if nn:
+                    self.emit(indent, "else:")
+                    self.walk(nn, indent + 1, set(chain), box, self.follow_pin(no))
+                return
+
             if cls == "K2Node_ExecutionSequence" or cls == "K2Node_MultiGate":
                 self.emit(indent, f"{'sequence' if cls == 'K2Node_ExecutionSequence' else 'multigate'}:{anchor}{comment}")
                 for i, p in enumerate(outs):
@@ -553,8 +583,8 @@ class GraphRenderer:
                 if primary:
                     break
             linked = [p for p in outs if p.linked_to]
-            if primary is None and len(linked) == 1:
-                primary = linked[0]
+            if primary is None and len(outs) == 1:
+                primary = outs[0]
             for p in linked:
                 if p is primary:
                     continue
