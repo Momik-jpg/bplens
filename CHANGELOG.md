@@ -4,14 +4,6 @@ All notable changes to bplens are listed here. The format follows [Keep a Change
 
 ## [Unreleased]
 
-### Added
-- `bplens search <folder> <text>`: find where a function, variable or event is used across all Blueprints.
-- `bplens <file> --graph <name>`: show only one graph of a large Blueprint.
-- `--color` also works in front of the file name.
-
-### Changed
-- Clearer error when a file is not an Unreal asset.
-
 ## [0.1.0] - 2026-12-11
 
 First public release.
@@ -21,6 +13,7 @@ First public release.
 - Text output with execution flow, branches, sequences, switches, loops, comment boxes, components and variables.
 - `bplens show`, `diff`, `scan`, `demo`, `git-setup` (readable `git diff`), `textconv`, `changed` (Markdown report).
 - JSON output with nodes, pins and wires.
+- `bplens search <folder> <text>` finds where a function, variable or event is used; `--graph` shows a single graph.
 - MCP server so AI coding agents can read, list, search and diff Blueprints.
 - GitHub Action that comments Blueprint changes on pull requests.
 - Tested on 326 Blueprints (about 11,800 nodes) from 10 public Unreal projects.
