@@ -1,0 +1,21 @@
+name: Idea or feature request
+description: Suggest something that would make bplens more useful.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation or workflow, for example "review Blueprint changes in pull requests".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+    validations:
+      required: true
+  - type: input
+    id: engine
+    attributes:
+      label: Unreal Engine version (if relevant)

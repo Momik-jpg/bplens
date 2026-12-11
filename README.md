@@ -111,6 +111,8 @@ If your shell says `bplens: command not found`, use `python -m bplens` instead, 
 |---|---|
 | `bplens demo` | Shows bplens on a bundled example Blueprint |
 | `bplens <file or folder>` | Prints Blueprints as text (colored in a terminal) |
+| `bplens <file> --graph EventGraph` | Only one graph of a big Blueprint |
+| `bplens search <folder> "Print"` | Finds where a function, variable or event is used |
 | `bplens show <file> --json` | Nodes, pins and wires as JSON |
 | `bplens diff A.uasset B.uasset` | Compares two Blueprints (exit code 1 if they differ) |
 | `bplens diff --rev HEAD~1 <file>` | What changed since a git revision |
@@ -122,6 +124,8 @@ If your shell says `bplens: command not found`, use `python -m bplens` instead, 
 ```sh
 bplens BP_Player.uasset                 # print one Blueprint
 bplens Content/                         # every Blueprint in a folder
+bplens BP_Player.uasset -g EventGraph   # only the event graph
+bplens search Content/ "ApplyDamage"    # where is ApplyDamage called?
 bplens show BP_Player.uasset --json     # nodes, pins and wires as JSON
 bplens diff Old.uasset New.uasset       # diff two files (exit code 1 if they differ)
 bplens diff --rev HEAD~1 BP_Player.uasset   # what changed since the last commit
@@ -158,7 +162,7 @@ jobs:
   bplens:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           lfs: true
@@ -226,6 +230,8 @@ cd bplens
 pip install -e . pytest
 pytest
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is laid out and how to update the snapshot tests. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 The tests use real `.uasset` files from other open-source projects, listed in [tests/fixtures/NOTICE.md](tests/fixtures/NOTICE.md). New fixtures from more engine versions are very welcome.
 

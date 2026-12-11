@@ -16,6 +16,7 @@ from .api import (
     find_blueprints,
     git_show,
     load_blueprint,
+    search,
     to_dict,
     to_text,
     unified_diff,
@@ -46,7 +47,7 @@ def cmd_show(args) -> int:
             if args.json:
                 results.append(to_dict(load_blueprint(path)))
             else:
-                text = to_text(path)
+                text = to_text(path, graph=args.graph)
                 if len(paths) > 1:
                     text = ("\n" if i else "") + f"##### {path}\n" + text
                 _out(colors.highlight(text) if colors.enabled(args.color) else text)
@@ -190,6 +191,25 @@ def cmd_changed(args) -> int:
     return 0
 
 
+def cmd_search(args) -> int:
+    hits = search(args.path, args.text, limit=args.limit)
+    use = colors.enabled(args.color)
+    for path, graph, line in hits:
+        where = os.path.relpath(path, args.path) if os.path.isdir(args.path) else path
+        loc = f"{where} [{graph or 'header'}]"
+        if use:
+            i = line.lower().find(args.text.lower())
+            line = line[:i] + "\033[1;33m" + line[i:i + len(args.text)] + "\033[0m" + line[i + len(args.text):]
+            loc = f"\033[36m{loc}\033[0m"
+        _out(f"{loc}: {line}\n")
+    if not hits:
+        print(f"no matches for '{args.text}'", file=sys.stderr)
+        return 1
+    if len(hits) >= args.limit:
+        print(f"(stopped after {args.limit} matches, use --limit to see more)", file=sys.stderr)
+    return 0
+
+
 def cmd_scan(args) -> int:
     ok = bad = 0
     for path in find_assets(args.path):
@@ -210,6 +230,8 @@ QUICKSTART = """bplens {version}: read Unreal Engine Blueprints as text
 
   bplens demo                          see it in action (no Unreal project needed)
   bplens <file.uasset | folder>        print Blueprints as text
+  bplens <file> --graph EventGraph     only one graph of a big Blueprint
+  bplens search <folder> "Print"       find where something is used
   bplens diff A.uasset B.uasset        compare two Blueprints
   bplens diff --rev HEAD~1 <file>      what changed since the last commit
   bplens git-setup                     make `git diff` show Blueprints as text
@@ -230,8 +252,16 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("show", help="print a Blueprint (or a folder of them) as text")
     p.add_argument("paths", nargs="+")
     p.add_argument("--json", action="store_true", help="structured JSON with nodes and wires")
+    p.add_argument("-g", "--graph", help="only show graphs whose name contains this text")
     p.add_argument("--color", choices=["auto", "always", "never"], default="auto")
     p.set_defaults(func=cmd_show)
+
+    p = sub.add_parser("search", help="find text (a function, variable, event...) in all Blueprints of a folder")
+    p.add_argument("path", help="folder (e.g. Content) or file")
+    p.add_argument("text", help="what to look for, case-insensitive")
+    p.add_argument("--limit", type=int, default=200)
+    p.add_argument("--color", choices=["auto", "always", "never"], default="auto")
+    p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("diff", help="diff two Blueprints, or one against a git revision")
     p.add_argument("a")
@@ -268,6 +298,11 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=lambda a: __import__("bplens.mcp_server", fromlist=["serve"]).serve())
 
     argv = list(sys.argv[1:] if argv is None else argv)
+    # accept `bplens --color never <file>` as well as `bplens <file> --color never`
+    if len(argv) >= 2 and argv[0] == "--color":
+        argv = argv[2:] + argv[:2]
+    elif argv and argv[0].startswith("--color="):
+        argv = argv[1:] + argv[:1]
     # `bplens Foo.uasset` is short for `bplens show Foo.uasset`
     if argv and argv[0] not in sub.choices and not argv[0].startswith("-"):
         argv.insert(0, "show")

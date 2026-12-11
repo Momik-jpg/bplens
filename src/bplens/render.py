@@ -700,7 +700,7 @@ def _component_lines(c: Component, indent: int, out: list[str]) -> None:
         _component_lines(ch, indent + 1, out)
 
 
-def render_blueprint(bp: Blueprint) -> str:
+def render_blueprint(bp: Blueprint, graph: str | None = None) -> str:
     out: list[str] = []
     kind = bp.asset_class
     out.append(f"{kind} {bp.name}" + (f" : {bp.parent}" if bp.parent else ""))
@@ -735,6 +735,8 @@ def render_blueprint(bp: Blueprint) -> str:
     order = {"event": 0, "function": 1, "macro": 2, "delegate": 3, "interface": 4, "collapsed": 5, "other": 6}
     for g in sorted(bp.graphs, key=lambda g: (order.get(g.kind, 9), g.name.lower())):
         if not any(n.cls != "EdGraphNode_Comment" for n in g.nodes) and g.kind != "function":
+            continue
+        if graph and graph.lower() not in g.name.lower():
             continue
         body = GraphRenderer(bp, g).render()
         out.append("")

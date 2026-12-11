@@ -13,7 +13,7 @@ import os
 import sys
 
 from . import __version__
-from .api import BlueprintError, find_blueprints, git_show, load_blueprint, to_dict, to_text, unified_diff
+from .api import BlueprintError, find_blueprints, git_show, load_blueprint, search, to_dict, to_text, unified_diff
 
 PROTOCOL_VERSION = "2025-06-18"
 
@@ -82,21 +82,8 @@ def _call(name: str, args: dict) -> str:
         files = find_blueprints(args["directory"])
         return "\n".join(files) if files else "No Blueprints found."
     if name == "search_blueprints":
-        q = args["query"].lower()
-        hits = []
-        for path in find_blueprints(args["directory"]):
-            try:
-                text = to_text(path)
-            except BlueprintError:
-                continue
-            graph = ""
-            for line in text.splitlines():
-                if line.startswith("=== "):
-                    graph = line.strip("= ")
-                if q in line.lower():
-                    hits.append(f"{os.path.basename(path)} [{graph or 'header'}]: {line.strip()}")
-                    if len(hits) >= 200:
-                        break
+        hits = [f"{os.path.basename(p)} [{g or 'header'}]: {line}"
+                for p, g, line in search(args["directory"], args["query"])]
         return "\n".join(hits) if hits else f"No matches for '{args['query']}'."
     if name == "diff_blueprint":
         path = args["path"]

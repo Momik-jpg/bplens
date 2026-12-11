@@ -148,3 +148,23 @@ def test_color_output(capsys):
 def test_no_args_prints_quickstart(capsys):
     assert main([]) == 0
     assert "bplens demo" in capsys.readouterr().out
+
+
+def test_cli_search(capsys):
+    assert main(["search", str(HERE / "fixtures"), "DoOnce", "--color", "never"]) == 0
+    out = capsys.readouterr().out
+    assert "BP_DecoderTest_UE427.uasset [" in out and "DoOnce" in out
+    assert main(["search", str(HERE / "fixtures"), "no-such-thing-xyz"]) == 1
+
+
+def test_cli_graph_filter(capsys):
+    path = str(HERE / "fixtures" / "BP_DecoderTest_UE427.uasset")
+    assert main([path, "--graph", "eventgraph", "--color", "never"]) == 0
+    out = capsys.readouterr().out
+    assert "=== Event Graph" in out and "=== Function" not in out
+
+
+def test_color_flag_before_file(capsys):
+    path = str(HERE / "fixtures" / "BP_Actor_Empty_UE54.uasset")
+    assert main(["--color", "never", path]) == 0
+    assert "\033[" not in capsys.readouterr().out

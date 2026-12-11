@@ -174,7 +174,7 @@ def read_package(path: str, data: bytes | None = None) -> Package:
         raise ParseError("file too small to be a .uasset")
     tag = r.u32()
     if tag != PACKAGE_FILE_TAG:
-        raise ParseError("not an Unreal package (bad magic)")
+        raise ParseError("not an Unreal asset file (.uasset/.umap)")
     legacy = r.i32()
     if legacy > -3 or legacy < -9:
         raise ParseError(f"unsupported legacy file version {legacy}")

@@ -28,8 +28,32 @@ def load_blueprint(path: str, data: bytes | None = None) -> Blueprint:
         raise BlueprintError(f"{path}: {e.strerror or e}") from e
 
 
-def to_text(path: str, data: bytes | None = None) -> str:
-    return render_blueprint(load_blueprint(path, data))
+def to_text(path: str, data: bytes | None = None, graph: str | None = None) -> str:
+    """Render a Blueprint as text. `graph` keeps only graphs whose name contains it."""
+    return render_blueprint(load_blueprint(path, data), graph)
+
+
+def search(root: str, query: str, limit: int = 200) -> list[tuple[str, str, str]]:
+    """Find lines containing `query` (case-insensitive) in the text of every Blueprint under `root`.
+
+    Returns (path, graph, line) tuples; graph is "" for the header (variables, components)."""
+    q = query.lower()
+    hits: list[tuple[str, str, str]] = []
+    for path in find_blueprints(root):
+        try:
+            text = to_text(path)
+        except BlueprintError:
+            continue
+        graph = ""
+        for line in text.splitlines():
+            if line.startswith("=== "):
+                graph = line.strip("= ")
+                continue
+            if q in line.lower():
+                hits.append((path, graph, line.strip()))
+                if len(hits) >= limit:
+                    return hits
+    return hits
 
 
 def find_assets(root: str) -> list[str]:
