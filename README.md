@@ -19,7 +19,7 @@
 ## Try it in 30 seconds
 
 ```sh
-pip install git+https://github.com/Momik-jpg/bplens
+pip install bplens
 bplens demo
 ```
 
@@ -86,14 +86,14 @@ on AnyDamage(Damage: float, DamageType: DamageType, InstigatedBy: Controller, Da
 You need Python 3.10 or newer.
 
 ```sh
-pip install git+https://github.com/Momik-jpg/bplens
+pip install bplens
 ```
 
 Or with [pipx](https://pipx.pypa.io) / [uv](https://docs.astral.sh/uv/), which keep it in its own environment:
 
 ```sh
-pipx install git+https://github.com/Momik-jpg/bplens
-uv tool install git+https://github.com/Momik-jpg/bplens
+pipx install bplens
+uv tool install bplens
 ```
 
 Check it works:
