@@ -275,7 +275,16 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "cmd", None):
         print(QUICKSTART.format(version=__version__))
         return 0
-    return args.func(args)
+    try:
+        return args.func(args)
+    except BrokenPipeError:  # e.g. `bplens Foo.uasset | head`
+        try:
+            sys.stdout = open(os.devnull, "w")
+        except OSError:
+            pass
+        return 0
+    except KeyboardInterrupt:
+        return 130
 
 
 if __name__ == "__main__":
