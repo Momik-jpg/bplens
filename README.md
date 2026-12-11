@@ -43,7 +43,7 @@ Blueprints are binary files. `git diff` only says `Binary files differ`, pull re
 | **Only logic shows up** | Moving nodes around in the editor changes nothing in the output. Changing a value, a wire or a node does. |
 | **Pull request comments** | A GitHub Action posts the Blueprint diff on every pull request. |
 | **AI agents** | A built-in MCP server lets Claude Code, Cursor, Codex and others read, search and diff your Blueprints. |
-| **UE 4.19 to 5.8** | Tested on 67 real Blueprints from engine templates and open-source projects. |
+| **UE 4.19 to 5.8** | Tested on 326 real Blueprints (about 11,800 nodes) from 10 open-source Unreal projects. |
 
 ## What the output looks like
 
