@@ -8,6 +8,11 @@ on:
         required: true
         default: v0.1.0
         type: string
+      attestations:
+        description: Generate and upload Sigstore attestations
+        required: true
+        default: true
+        type: boolean
 
 permissions: {}
 
@@ -41,3 +46,5 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: ${{ inputs.attestations }}
