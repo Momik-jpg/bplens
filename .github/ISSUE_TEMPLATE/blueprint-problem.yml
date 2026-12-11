@@ -1,0 +1,26 @@
+name: A Blueprint doesn't read correctly
+description: bplens shows a warning, crashes, or prints something that doesn't match the editor.
+labels: ["decoding"]
+body:
+  - type: input
+    id: engine
+    attributes:
+      label: Unreal Engine version
+      placeholder: "5.4.2"
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `bplens scan` or `bplens <file>`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: A screenshot of the graph in the editor helps a lot.
+  - type: markdown
+    attributes:
+      value: "If you can, attach the `.uasset` file (zip it first). Only share files you are allowed to share."

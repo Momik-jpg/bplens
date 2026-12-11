@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from . import __version__
+from . import color as colors
 from .api import (
     BlueprintError,
     find_assets,
@@ -47,8 +48,8 @@ def cmd_show(args) -> int:
             else:
                 text = to_text(path)
                 if len(paths) > 1:
-                    _out(("\n" if i else "") + f"##### {path}\n")
-                _out(text)
+                    text = ("\n" if i else "") + f"##### {path}\n" + text
+                _out(colors.highlight(text) if colors.enabled(args.color) else text)
         except BlueprintError as e:
             print(f"bplens: {e}", file=sys.stderr)
             status = 2
@@ -99,23 +100,34 @@ def cmd_diff(args) -> int:
         a_name, b_name = args.a, args.b
     d = unified_diff(old, new, a_name, b_name, args.context)
     if d:
-        _out(_colorize(d) if args.color else d)
+        _out(colors.diff(d) if colors.enabled(args.color) else d)
         return 1
+    print("No logic changes.", file=sys.stderr)
     return 0
 
 
-def _colorize(d: str) -> str:
-    out = []
-    for line in d.splitlines(keepends=True):
-        if line.startswith("+") and not line.startswith("+++"):
-            out.append(f"\033[32m{line}\033[0m")
-        elif line.startswith("-") and not line.startswith("---"):
-            out.append(f"\033[31m{line}\033[0m")
-        elif line.startswith("@@"):
-            out.append(f"\033[36m{line}\033[0m")
-        else:
-            out.append(line)
-    return "".join(out)
+def cmd_demo(args) -> int:
+    """Show what bplens does using the example Blueprint shipped with the package."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "examples")
+    a = os.path.join(here, "BP_DecoderTest.uasset")
+    b = os.path.join(here, "BP_DecoderTest_changed.uasset")
+    use = colors.enabled(args.color)
+    hl = colors.highlight if use else (lambda t: t)
+    title = (lambda t: f"{colors.BOLD}{t}{colors.RESET}") if use else (lambda t: t)
+    text = to_text(a)
+    part = text[text.index("on Latent_OneDelay"):].split("\n\n")[0]
+    head = text.split("\n=== ")[0]
+    _out(title("1. bplens reads a Blueprint (.uasset) without Unreal and prints it as text:") + "\n\n")
+    _out(hl(head.split("\nvariables:")[0]) + "\n" + hl("=== Event Graph: EventGraph ===\n...\n" + part) + "\n...\n\n")
+    _out(title("2. Someone changes the Blueprint in the editor. bplens shows exactly what changed:") + "\n\n")
+    d = unified_diff(text, to_text(b), "BP_DecoderTest.uasset (before)", "BP_DecoderTest.uasset (after)")
+    _out(colors.diff(d) if use else d)
+    _out("\n" + title("3. Try it on your own project:") + "\n\n"
+         "  bplens Content/Blueprints/BP_Player.uasset   print a Blueprint\n"
+         "  bplens git-setup                             make git diff show Blueprints\n"
+         "  bplens diff --rev HEAD~1 BP_Player.uasset    what changed since the last commit\n"
+         "  bplens mcp                                   let AI agents read your Blueprints\n")
+    return 0
 
 
 def cmd_git_setup(args) -> int:
@@ -136,13 +148,13 @@ def cmd_git_setup(args) -> int:
     line = "*.uasset diff=bplens"
     existing = open(attr, encoding="utf-8").read() if os.path.exists(attr) else ""
     if line in existing:
-        print(f"{attr} already contains '{line}'")
+        print(f"{os.path.relpath(attr)} already contains '{line}'")
     else:
         with open(attr, "a", encoding="utf-8") as fh:
             if existing and not existing.endswith("\n"):
                 fh.write("\n")
             fh.write(line + "\n")
-        print(f"added '{line}' to {attr}")
+        print(f"added '{line}' to {os.path.relpath(attr)}")
     if "filter=lfs" in existing and "diff=lfs" in existing:
         print("note: your .gitattributes sets diff=lfs for .uasset; put the bplens line after it so it wins")
     print("Done. Try: git log -p -- '*.uasset'   or   git diff HEAD~1 -- Content/")
@@ -194,6 +206,19 @@ def cmd_scan(args) -> int:
     return 0
 
 
+QUICKSTART = """bplens {version}: read Unreal Engine Blueprints as text
+
+  bplens demo                          see it in action (no Unreal project needed)
+  bplens <file.uasset | folder>        print Blueprints as text
+  bplens diff A.uasset B.uasset        compare two Blueprints
+  bplens diff --rev HEAD~1 <file>      what changed since the last commit
+  bplens git-setup                     make `git diff` show Blueprints as text
+  bplens scan <folder>                 check which Blueprints can be read
+  bplens mcp                           MCP server for AI coding agents
+
+Run `bplens <command> --help` for details, or `bplens --help` for all commands."""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="bplens",
@@ -205,6 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("show", help="print a Blueprint (or a folder of them) as text")
     p.add_argument("paths", nargs="+")
     p.add_argument("--json", action="store_true", help="structured JSON with nodes and wires")
+    p.add_argument("--color", choices=["auto", "always", "never"], default="auto")
     p.set_defaults(func=cmd_show)
 
     p = sub.add_parser("diff", help="diff two Blueprints, or one against a git revision")
@@ -213,8 +239,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rev", help="compare file A at this git revision (e.g. HEAD~1) ...")
     p.add_argument("--to", help="... with this revision instead of the working tree")
     p.add_argument("-U", "--context", type=int, default=3)
-    p.add_argument("--color", action="store_true")
+    p.add_argument("--color", choices=["auto", "always", "never"], default="auto")
     p.set_defaults(func=cmd_diff)
+
+    p = sub.add_parser("demo", help="see bplens in action on an example Blueprint")
+    p.add_argument("--color", choices=["auto", "always", "never"], default="auto")
+    p.set_defaults(func=cmd_demo)
 
     p = sub.add_parser("git-setup", help="make `git diff` show .uasset Blueprints as text")
     p.add_argument("--global", dest="glob", action="store_true", help="configure git globally")
@@ -243,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         argv.insert(0, "show")
     args = ap.parse_args(argv)
     if not getattr(args, "cmd", None):
-        ap.print_help()
+        print(QUICKSTART.format(version=__version__))
         return 0
     return args.func(args)
 

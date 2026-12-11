@@ -1,17 +1,49 @@
-# bplens
+<p align="center">
+  <img src="docs/banner.svg" alt="bplens: Unreal Engine Blueprints as readable text" width="900">
+</p>
 
-**Read Unreal Engine Blueprints as text.** Git diffs, code review and AI agents finally see what is inside your `.uasset` files, without opening the editor.
+<p align="center">
+  <a href="https://github.com/Momik-jpg/bplens/actions/workflows/ci.yml"><img src="https://github.com/Momik-jpg/bplens/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/Unreal%20Engine-4.19%20to%205.8-black" alt="Unreal Engine 4.19 to 5.8">
+  <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
-![git diff of a Blueprint with bplens](docs/diff.svg)
+**bplens reads Unreal Engine Blueprints (`.uasset`) and prints them as text.** So `git diff`, pull request reviews and AI coding agents finally see what is inside your Blueprints, without opening the editor.
 
-Blueprints are binary files. `git diff` says `Binary files differ`, pull requests can't be reviewed, and AI coding agents like Claude Code or Cursor are blind to half your game logic. bplens reads the Blueprint graph straight from the `.uasset` file and prints it as a short, readable script.
+<p align="center">
+  <img src="docs/demo.gif" alt="Demo: installing bplens, git diff before and after bplens git-setup, and reading a Blueprint" width="900">
+</p>
 
-- **No Unreal Editor needed.** Pure Python, zero dependencies, runs on Windows, macOS, Linux and in CI.
-- **Real diffs.** Works as a git `textconv` driver: `git diff`, `git log -p` and GUI clients show Blueprint changes line by line.
-- **Diffs only show logic.** Moving nodes around in the editor changes nothing in the output. Changing a value, a wire or a node does.
-- **Pull request comments.** A GitHub Action posts the Blueprint diff on every PR.
-- **AI agents.** A built-in MCP server lets Claude Code, Cursor, Codex and others read, search and diff your Blueprints.
-- **UE 4.19 to 5.8.** Tested on 67 real Blueprints from engine templates and open-source projects.
+## Try it in 30 seconds
+
+```sh
+pip install git+https://github.com/Momik-jpg/bplens
+bplens demo
+```
+
+`bplens demo` runs on an example Blueprint that ships with the package, so you don't need an Unreal project to see it work. Then point it at your own project:
+
+```sh
+cd MyUnrealProject
+bplens scan Content/                              # which Blueprints can bplens read?
+bplens Content/Blueprints/BP_Player.uasset        # print one as text
+bplens git-setup                                  # from now on, git diff shows Blueprints as text
+```
+
+## Why
+
+Blueprints are binary files. `git diff` only says `Binary files differ`, pull requests can't be reviewed, and AI coding agents are blind to half your game logic. bplens reads the Blueprint graph straight from the file and writes it out as a short script you can read, diff, search and paste anywhere.
+
+| | |
+|---|---|
+| **No Unreal Editor needed** | Pure Python, zero dependencies. Windows, macOS, Linux and CI. Read-only: your files are never changed. |
+| **Real diffs** | Works as a git `textconv` driver, so `git diff`, `git log -p` and most git GUIs show Blueprint changes line by line. |
+| **Only logic shows up** | Moving nodes around in the editor changes nothing in the output. Changing a value, a wire or a node does. |
+| **Pull request comments** | A GitHub Action posts the Blueprint diff on every pull request. |
+| **AI agents** | A built-in MCP server lets Claude Code, Cursor, Codex and others read, search and diff your Blueprints. |
+| **UE 4.19 to 5.8** | Tested on 67 real Blueprints from engine templates and open-source projects. |
 
 ## What the output looks like
 
@@ -68,10 +100,24 @@ Check it works:
 
 ```sh
 bplens --version
-bplens Content/Blueprints/BP_Player.uasset
+bplens demo
 ```
 
-## Use it
+If your shell says `bplens: command not found`, use `python -m bplens` instead, or run `pipx ensurepath` and open a new terminal.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `bplens demo` | Shows bplens on a bundled example Blueprint |
+| `bplens <file or folder>` | Prints Blueprints as text (colored in a terminal) |
+| `bplens show <file> --json` | Nodes, pins and wires as JSON |
+| `bplens diff A.uasset B.uasset` | Compares two Blueprints (exit code 1 if they differ) |
+| `bplens diff --rev HEAD~1 <file>` | What changed since a git revision |
+| `bplens git-setup` | Makes `git diff` show Blueprints as text |
+| `bplens scan <folder>` | Lists the Blueprints in a folder and whether they decode cleanly |
+| `bplens changed --base main` | Markdown report of Blueprint changes between two revisions |
+| `bplens mcp` | Runs the MCP server for AI agents |
 
 ```sh
 bplens BP_Player.uasset                 # print one Blueprint
@@ -89,6 +135,8 @@ Run this once inside your Unreal project's git repository:
 ```sh
 bplens git-setup
 ```
+
+![git diff of a Blueprint with bplens](docs/diff.svg)
 
 It sets `diff.bplens.textconv` in your git config and adds `*.uasset diff=bplens` to `.gitattributes`. From then on `git diff`, `git log -p`, `git show` and most git GUIs show Blueprints as text. Meshes, textures and other non-Blueprint assets show a one-line placeholder.
 
@@ -151,6 +199,18 @@ Then ask things like *"Explain what BP_Player does when it takes damage"*, *"Whi
 | Not supported | Cooked or packaged game files (`.uasset` + `.uexp` from a build), UE 4.18 and older, anim state machines and Material graphs as flow text |
 
 If a node can't be fully decoded, bplens still prints the rest and adds a note at the end. Please [open an issue](https://github.com/Momik-jpg/bplens/issues) with the engine version, and if you can, the `.uasset` file.
+
+## FAQ
+
+**Does bplens change my assets?** No. It only reads files.
+
+**Do I need Unreal installed?** No. It reads the `.uasset` bytes directly.
+
+**My repo uses Git LFS.** That works. Git hands bplens the real file. In the GitHub Action, check out with `lfs: true`.
+
+**Packaged game files don't work.** Correct. Cooked files from a build have the editor graph stripped out. bplens reads the assets in your project's `Content` folder.
+
+**A Blueprint shows a warning or looks wrong.** Run `bplens scan Content/` and [open an issue](https://github.com/Momik-jpg/bplens/issues/new) with the output and your engine version. Attaching the `.uasset` helps the most.
 
 ## How it works
 

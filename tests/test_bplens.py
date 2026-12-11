@@ -132,3 +132,19 @@ def test_git_textconv_roundtrip(tmp_path):
                          capture_output=True, text=True, env=env)
     assert "+function GetSteeringAngle" in out.stdout
     assert "BP.uasset" in out.stdout
+
+
+def test_demo_runs(capsys):
+    assert main(["demo", "--color", "never"]) == 0
+    out = capsys.readouterr().out
+    assert '+  Delay(Duration=2.5)' in out and "\x1b[" not in out
+
+
+def test_color_output(capsys):
+    assert main(["show", "--color", "always", str(HERE / "fixtures" / "Helm_BP_UE55.uasset")]) == 0
+    assert "\x1b[" in capsys.readouterr().out
+
+
+def test_no_args_prints_quickstart(capsys):
+    assert main([]) == 0
+    assert "bplens demo" in capsys.readouterr().out
