@@ -1,0 +1,82 @@
+AnimBlueprint ABP_Player : AnimInstance
+
+variables:
+  GroundSpeed: float  [category=Essential Movement Data]
+  IsFalling: bool  [category=Essential Movement Data]
+  ShouldMove: bool  [category=Essential Movement Data]
+  PhysicalCondition: EPhysicalCondition  [category=EssentialMovementData]
+  Velocity: Vector  [category=EssentialMovementData]
+  PlayerCharacter: BP_PlayerCharacter  [category=References]
+
+=== Anim Graph: AnimGraph ===
+cached pose 'Locomotion' =
+  state machine Locomotion:
+    entry -> Idle
+    state Idle:
+      SequencePlayer(Sequence=A_Idle)
+    state Walk / Run:
+      BlendSpacePlayer(BlendSpace=BS_WalkRun, Speed=GroundSpeed)
+    state Idle Injured:
+      SequencePlayer(Sequence=A_Injured_Idle1, bLoopAnimation=false)
+    state Walk / Run Injured:
+      BlendSpacePlayer(BlendSpace=BS_WalkRun_Injured, Speed=GroundSpeed)
+    alias To Healthy (from Walk / Run Injured, Idle Injured)
+    alias To Injured (from Walk / Run, Idle)
+    Idle -> Walk / Run when ShouldMove
+    Walk / Run -> Idle when !ShouldMove  [blend=0.3s]
+    Idle Injured -> Walk / Run Injured when ShouldMove
+    Walk / Run Injured -> Idle Injured when !ShouldMove  [blend=0.3s]
+    To Healthy -> Idle when !ShouldMove && (PhysicalCondition == NewEnumerator0)  [priority=2]
+    To Healthy -> Walk / Run when ShouldMove && (PhysicalCondition == NewEnumerator0)
+    To Injured -> Idle Injured when !ShouldMove && (PhysicalCondition == NewEnumerator2)
+    To Injured -> Walk / Run Injured when ShouldMove && (PhysicalCondition == NewEnumerator2)
+
+cached pose 'Main States' =
+  state machine Main States:
+    entry -> Locomotion
+    state Locomotion:
+      cached pose 'Locomotion'
+    alias To Falling (from Locomotion, Land)
+    state Jump:
+      SequencePlayer(Sequence=A_Jump, StartPosition=0.08)
+    state Fall Loop:
+      SequencePlayer(Sequence=A_Fall_Loop)
+    alias To Land (from Jump, Fall Loop)
+    state Land:
+      ApplyAdditive()
+        Base:
+          cached pose 'Locomotion'
+        Additive:
+          SequencePlayer(Sequence=A_Land)
+    To Falling -> Jump when IsFalling && (Velocity.Z > 100.0)  [blend=0.15s]
+    To Falling -> Fall Loop when IsFalling  [blend=0.4s, priority=2]
+    Jump -> Fall Loop when animation finishes  [blend=0.3s]
+    To Land -> Land when !IsFalling  [blend=0.15s]
+    Land -> Locomotion when animation finishes  [blend=0.4s]
+    Land -> Locomotion when ShouldMove  [blend=0.6s]
+
+output pose:
+  Slot(SlotName=DefaultSlot)
+  LayeredBoneBlend()
+    Base Pose:
+      cached pose 'Main States'
+    Blend Poses 0:
+      Slot(SlotName=UpperBody)
+      cached pose 'Main States'
+
+=== Function: BlueprintInitializeAnimation ===
+function BlueprintInitializeAnimation():
+  PlayerCharacter = Cast to BP_PlayerCharacter(Object=GetOwningActor()).AsPlayer Character
+
+=== Function: BlueprintUpdateAnimation ===
+function BlueprintUpdateAnimation(DeltaTimeX: float):
+  if IsValid(PlayerCharacter):
+    sequence:
+      [0]:
+        Velocity = PlayerCharacter.CharacterMovement.Velocity
+        GroundSpeed = VSizeXY(A=Velocity)
+      [1]:
+        ShouldMove = ((GroundSpeed > 3.0) && (PlayerCharacter.CharacterMovement.GetCurrentAcceleration() != 0 != 0))
+      [2]:
+        IsFalling = PlayerCharacter.CharacterMovement.IsFalling()
+        PhysicalCondition = PlayerCharacter.PhysicalCondition

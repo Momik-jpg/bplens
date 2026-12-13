@@ -22,6 +22,7 @@ ENTRY_CLASSES = {
     "K2Node_InputAxisEvent", "K2Node_InputKey", "K2Node_InputTouch", "K2Node_EnhancedInputAction",
     "K2Node_ComponentBoundEvent", "K2Node_ActorBoundEvent", "K2Node_InputAxisKeyEvent",
     "K2Node_InputActionEvent", "K2Node_InputDebugKey", "K2Node_GeneratedBoundEvent",
+    "K2Node_WidgetAnimationEvent",
 }
 
 BINARY_OPS = {
@@ -145,6 +146,20 @@ def pin_label(pin: Pin) -> str:
     return pin.name
 
 
+def sub_pin_suffix(pin: Pin, parent: Pin | None) -> str:
+    """'ReturnValue_Z' under 'ReturnValue' -> 'Z' (a pin of a split struct)."""
+    if parent is not None and pin.name.startswith(parent.name + "_"):
+        return pin.name[len(parent.name) + 1:]
+    return pin.name.rsplit("_", 1)[-1]
+
+
+def display_function(name: str) -> str:
+    """Function names as the editor shows them (K2_GetActorLocation -> GetActorLocation)."""
+    if name.startswith("K2_") and len(name) > 3:
+        return name[3:]
+    return name
+
+
 def short_class(name: str) -> str:
     if name.endswith("_C"):
         name = name[:-2]
@@ -169,8 +184,12 @@ def event_name(node: Node, bp: Blueprint) -> str:
     p = node.props
     if cls == "K2Node_CustomEvent":
         return str(p.get("CustomFunctionName", "CustomEvent"))
-    if cls == "K2Node_ComponentBoundEvent":
-        return f"On {p.get('DelegatePropertyName', '?')} ({p.get('ComponentPropertyName', '?')})"
+    if cls in ("K2Node_ComponentBoundEvent", "K2Node_ActorBoundEvent"):
+        target = p.get("ComponentPropertyName") or bp.ref_name(p.get("EventOwner")) or "?"
+        return f"{target}.{p.get('DelegatePropertyName', '?')}"
+    if cls == "K2Node_WidgetAnimationEvent":
+        action = str(p.get("Action", "Finished")).split("::")[-1]
+        return f"Animation {p.get('AnimationPropertyName', '?')} {action}"
     if cls == "K2Node_EnhancedInputAction":
         ia = p.get("InputAction")
         name = bp.ref_name(ia) if isinstance(ia, Ref) else "?"
@@ -184,7 +203,7 @@ def event_name(node: Node, bp: Blueprint) -> str:
         name = key.get("KeyName") if isinstance(key, dict) else None
         return f"Input Key {name or '?'}"
     if cls == "K2Node_FunctionEntry":
-        return member_name(node, "FunctionReference") or "Entry"
+        return member_name(node, "FunctionReference") or str(p.get("SignatureName", "") or "Entry")
     name = member_name(node, "EventReference") or str(p.get("CustomFunctionName", "")) or "Event"
     if name.startswith("Receive") and len(name) > 7:
         name = name[7:]
@@ -192,10 +211,10 @@ def event_name(node: Node, bp: Blueprint) -> str:
 
 
 def call_name(node: Node, bp: Blueprint) -> str:
-    name = member_name(node, "FunctionReference")
+    name = member_name(node, "FunctionReference") or str(node.props.get("CallFunctionName", "") or "")
     if not name:
         name = node.props.get("ProxyFactoryFunctionName") or node.cls.replace("K2Node_", "")
-    return str(name)
+    return display_function(str(name))
 
 
 def node_title(node: Node, bp: Blueprint) -> str:
@@ -222,26 +241,46 @@ def node_title(node: Node, bp: Blueprint) -> str:
                 "K2Node_RemoveDelegate": "Unbind", "K2Node_AssignDelegate": "Bind",
                 "K2Node_ClearDelegate": "Unbind all"}[cls]
         return f"{verb} {member_name(node, 'DelegateReference') or 'Delegate'}"
-    if cls == "K2Node_GetSubsystem":
+    if cls in ("K2Node_GetSubsystem", "K2Node_GetSubsystemFromPC", "K2Node_GetEngineSubsystem",
+               "K2Node_GetEditorSubsystem"):
         c = p.get("CustomClass")
         return f"Get {bp.ref_name(c) if isinstance(c, Ref) else 'Subsystem'}"
+    if cls == "K2Node_AddComponent":
+        t = p.get("TemplateType")
+        return f"AddComponent<{short_class(bp.ref_name(t))}>" if isinstance(t, Ref) else "AddComponent"
+    if cls == "K2Node_AddComponentByClass":
+        return "AddComponentByClass"
+    if cls == "K2Node_CastByteToEnum":
+        e = p.get("Enum")
+        return f"To{bp.ref_name(e)}" if isinstance(e, Ref) else "ToEnum"
+    if cls == "K2Node_Tunnel":
+        return "Tunnel"
     if cls == "K2Node_Timeline":
         return f"Timeline {p.get('TimelineName', '')}".strip()
-    if cls in ("K2Node_SpawnActorFromClass", "K2Node_SpawnActor"):
-        return "SpawnActor"
-    if cls == "K2Node_CreateWidget":
-        return "CreateWidget"
-    if cls == "K2Node_ConstructObjectFromClass":
-        return "ConstructObject"
+    if cls in CLASS_SPAWNERS:
+        cpin = class_pin(node)
+        if cpin is not None and cpin.default_object and not cpin.linked_to:
+            return f"{CLASS_SPAWNERS[cls]}<{short_class(bp.ref_name(cpin.default_object))}>"
+        return CLASS_SPAWNERS[cls]
     if cls == "EdGraphNode_Comment":
         return "Comment"
     if cls == "K2Node_Composite":
         g = p.get("BoundGraph")
-        return f"Collapsed {bp.ref_name(g)}" if isinstance(g, Ref) else "Collapsed"
+        return bp.ref_name(g) if isinstance(g, Ref) and bp.ref_name(g) else "Collapsed"
     if "FunctionReference" in p or "ProxyFactoryFunctionName" in p:
         return call_name(node, bp)
     t = cls.replace("K2Node_", "").replace("AnimGraphNode_", "")
     return t
+
+
+CLASS_SPAWNERS = {"K2Node_SpawnActorFromClass": "SpawnActor", "K2Node_SpawnActor": "SpawnActor",
+                  "K2Node_CreateWidget": "CreateWidget", "K2Node_ConstructObjectFromClass": "ConstructObject",
+                  "K2Node_AddComponentByClass": "AddComponentByClass"}
+
+
+def class_pin(node: Node) -> Pin | None:
+    return next((p for p in node.pins if p.is_input and p.name in ("Class", "ActorClass", "WidgetType")
+                 and p.type.category == "class"), None)
 
 
 def is_disabled(node: Node) -> bool:
@@ -265,6 +304,7 @@ class GraphRenderer:
         self.printed: set[int] = set()
         self.reached: set[int] = set()
         self.comment_boxes = self._comment_boxes()
+        self.boxes_shown: set[str] = set()
         incoming: dict[int, int] = {}
         for n in graph.nodes:
             for p in n.pins:
@@ -334,7 +374,13 @@ class GraphRenderer:
         if depth > MAX_EXPR_DEPTH:
             return "…"
         cls = node.cls
-        if cls in ENTRY_CLASSES:
+        if pin.parent_pin:  # one field of a split struct pin
+            parent = node.pin(pin.parent_pin[1])
+            if parent is not None and parent is not pin:
+                return f"{self.output_expr(node, parent, depth + 1)}.{sub_pin_suffix(pin, parent)}"
+        if cls in ENTRY_CLASSES or cls == "K2Node_Tunnel":
+            if pin.type.category in ("delegate", "mcdelegate") and cls in ENTRY_CLASSES:
+                return event_name(node, self.bp)  # the event itself, bound to a dispatcher
             return pin_label(pin)
         if cls == "K2Node_VariableSet" and not pin.parent_pin:
             return self.target_prefix(node, depth) + node_title(node, self.bp)
@@ -350,7 +396,12 @@ class GraphRenderer:
                 return f"{title}()"
             return f"{title}.{name}"
         # pure node: render as an expression
-        outputs = [p for p in node.pins if not p.is_input and not p.is_exec]
+        outputs = [p for p in node.pins if not p.is_input and not p.is_exec and not p.parent_pin]
+        if cls == "K2Node_CallFunction" and call_name(node, self.bp).startswith("Break") and len(outputs) > 1:
+            ins = [p for p in node.pins if p.is_input and not p.hidden and p.name not in HIDDEN_INPUTS
+                   and p.name != "self"]
+            if len(ins) == 1:  # BreakVector(InVec=v).X -> v.X
+                return f"{self.input_expr(ins[0], depth) or '?'}.{pin_label(pin)}"
         expr = self.pure_expr(node, depth)
         if len(outputs) > 1 and cls not in ("K2Node_VariableGet", "K2Node_BreakStruct"):
             return f"{expr}.{pin_label(pin)}"
@@ -367,13 +418,21 @@ class GraphRenderer:
                 continue
             if p.name == "self":
                 continue
+            if node.cls in CLASS_SPAWNERS and p.type.category == "class" and p.default_object \
+                    and not p.linked_to and p is class_pin(node):
+                continue  # already in the title: SpawnActor<BP_Enemy>
             if not p.linked_to and p.default_value == p.autogen_default and not p.default_object \
                     and not p.default_text:
                 continue
             v = self.input_expr(p, depth)
             if v is None:
                 continue
-            out.append(f"{pin_label(p)}={v}" if named else v)
+            label = pin_label(p)
+            if p.parent_pin:
+                parent = node.pin(p.parent_pin[1])
+                if parent is not None:
+                    label = f"{pin_label(parent)}.{sub_pin_suffix(p, parent)}"
+            out.append(f"{label}={v}" if named else v)
         return out
 
     def target_prefix(self, node: Node, depth: int) -> str:
@@ -390,6 +449,8 @@ class GraphRenderer:
             return self.target_prefix(node, depth) + node_title(node, self.bp)
         if cls == "K2Node_Self":
             return "self"
+        if cls.endswith("K2Node_AnimGetter") and isinstance(node.props.get("CachedTitle"), str):
+            return node.props["CachedTitle"]  # e.g. "Time Remaining (Jump)"
         if cls in ("K2Node_CallFunction", "K2Node_CommutativeAssociativeBinaryOperator",
                    "K2Node_PromotableOperator", "K2Node_CallArrayFunction", "K2Node_CallFunctionOnMember",
                    "K2Node_AnimGetter"):
@@ -423,6 +484,26 @@ class GraphRenderer:
         if cls == "K2Node_BreakStruct":
             ins = [p for p in node.pins if p.is_input and not p.is_exec]
             return self.input_expr(ins[0], depth) if ins else "?"
+        if cls in ("K2Node_EnumEquality", "K2Node_EnumInequality"):
+            ins = [p for p in node.pins if p.is_input and not p.hidden]
+            if len(ins) >= 2:
+                op = "==" if cls == "K2Node_EnumEquality" else "!="
+                return f"({self.input_expr(ins[0], depth) or '?'} {op} {self.input_expr(ins[1], depth) or '?'})"
+        if cls == "K2Node_Select":
+            index = next((p for p in node.pins if p.is_input and p.name == "Index"), None)
+            opts = [p for p in node.pins if p.is_input and p is not index and not p.is_exec and not p.hidden]
+            idx = self.input_expr(index, depth) if index is not None else None
+            vals = [self.input_expr(p, depth) for p in opts]
+            if index is not None and index.type.category == "bool" and len(opts) == 2:
+                return f"({strip_parens(idx)} ? {vals[1] or 'default'} : {vals[0] or 'default'})"
+            parts = [f"{pin_label(p)}={v if v is not None else 'default'}" for p, v in zip(opts, vals)]
+            return f"select({strip_parens(idx)}, " + ", ".join(parts) + ")"
+        if cls == "K2Node_CreateDelegate":
+            fn = str(node.props.get("SelectedFunctionName", "") or "?")
+            return self.target_prefix(node, depth) + fn
+        if cls == "K2Node_CastByteToEnum":
+            ins = [p for p in node.pins if p.is_input and not p.hidden]
+            return f"{node_title(node, self.bp)}({self.input_expr(ins[0], depth) if ins else '?'})"
         title = node_title(node, self.bp)
         return f"{title}(" + ", ".join(self.args(node, depth)) + ")"
 
@@ -459,12 +540,23 @@ class GraphRenderer:
         if cls == "K2Node_FunctionResult":
             vals = self.args(node, depth)
             return "return" + (" " + ", ".join(vals) if vals else "")
+        if cls == "K2Node_Tunnel":  # exit of a collapsed graph
+            vals = self.args(node, depth)
+            return ("return " + ", ".join(vals)) if vals else ""
         if cls == "K2Node_DynamicCast":
             obj = [p for p in node.pins if p.is_input and not p.is_exec]
             src = self.input_expr(obj[0], depth) if obj else "?"
             return f"{title}({src})"
         if cls in ("K2Node_CallDelegate", "K2Node_AddDelegate", "K2Node_RemoveDelegate",
-                   "K2Node_AssignDelegate", "K2Node_ClearDelegate", "K2Node_Composite"):
+                   "K2Node_AssignDelegate", "K2Node_ClearDelegate"):
+            verb, _, name = title.partition(" ")
+            if verb == "Unbind" and name.startswith("all "):
+                verb, name = "Unbind all", name[4:]
+            prefix = self.target_prefix(node, depth)
+            if verb == "Call":
+                return f"{prefix}{name}(" + ", ".join(self.args(node, depth)) + ")"
+            return f"{verb} {prefix}{name}(" + ", ".join(self.args(node, depth)) + ")"
+        if cls == "K2Node_Composite":
             return f"{title}(" + ", ".join(self.args(node, depth)) + ")"
         if "FunctionReference" in node.props or cls.startswith("K2Node_Call"):
             fn = call_name(node, self.bp)
@@ -491,7 +583,9 @@ class GraphRenderer:
             self.printed.add(node.index)
             nb = self.box_for(node)
             if nb and nb != box:
-                self.emit(indent, f"// {nb}")
+                if nb not in self.boxes_shown:  # name each comment box once per entry point
+                    self.emit(indent, f"// {nb}")
+                    self.boxes_shown.add(nb)
                 box = nb
             anchor = f"  @{self.label(node)}" if node.index in self.merge_nodes else ""
             outs = self.exec_outputs(node)
@@ -576,7 +670,9 @@ class GraphRenderer:
                 continue
 
             off = "  // disabled" if is_disabled(node) else ""
-            self.emit(indent, self.statement(node) + anchor + comment + off)
+            text = self.statement(node)
+            if text or anchor or comment or off:
+                self.emit(indent, (text or "pass") + anchor + comment + off)
             primary = None
             for name in PRIMARY_EXEC:
                 primary = next((p for p in outs if p.name == name and p.linked_to), None)
@@ -608,13 +704,19 @@ class GraphRenderer:
     def entry_header(self, node: Node) -> str:
         params = []
         for p in node.pins:
-            if p.is_exec or p.is_input or p.hidden or p.name in ("OutputDelegate",):
+            if p.is_exec or p.is_input or p.parent_pin or p.name in ("OutputDelegate",):
+                continue
+            if p.hidden and not p.sub_pins:  # a split struct pin is hidden but still a parameter
                 continue
             params.append(f"{pin_label(p)}: {type_str(self.bp, p.type)}")
         name = event_name(node, self.bp)
+        if node.cls == "K2Node_FunctionEntry" and name == "Entry":
+            name = self.graph.name
         kw = "on"
         if node.cls == "K2Node_FunctionEntry":
             kw = "function" if self.graph.kind != "macro" else "macro"
+        elif node.cls == "K2Node_Tunnel":
+            kw, name = ("macro" if self.graph.kind == "macro" else "collapsed"), self.graph.name
         return f"{kw} {name}({', '.join(params)}):"
 
     def render(self) -> list[str]:
@@ -648,6 +750,7 @@ class GraphRenderer:
             if start is None:
                 self.emit(1, "pass")
             else:
+                self.boxes_shown = set()
                 self.walk(start, 1, {e.index})
         # Nodes whose exec input is not wired anywhere (dead code).
         orphans = [n for n in self.graph.nodes if n.index not in self.reached and has_exec(n)
@@ -732,15 +835,29 @@ def render_blueprint(bp: Blueprint, graph: str | None = None) -> str:
             if tags:
                 line += "  [" + ", ".join(tags) + "]"
             out.append(INDENT + line)
+    from .anim import INLINE_GRAPH_CLASSES, AnimRenderer, is_pose_graph
+
     order = {"event": 0, "function": 1, "macro": 2, "delegate": 3, "interface": 4, "collapsed": 5, "other": 6}
-    for g in sorted(bp.graphs, key=lambda g: (order.get(g.kind, 9), g.name.lower())):
+    graphs = sorted(bp.graphs, key=lambda g: (order.get(g.kind, 9), g.name.lower()))
+    anim = AnimRenderer(bp)
+    pose_bodies = {g.index: anim.render(g) for g in graphs if is_pose_graph(g)}
+    for g in graphs:
+        if g.index in anim.inlined and g.index not in pose_bodies:
+            continue  # printed inside its anim graph
         if not any(n.cls != "EdGraphNode_Comment" for n in g.nodes) and g.kind != "function":
             continue
         if graph and graph.lower() not in g.name.lower():
             continue
-        body = GraphRenderer(bp, g).render()
+        if g.index in pose_bodies:
+            body = pose_bodies[g.index]
+            title = "Anim Graph" if g.name == "AnimGraph" else "Anim Layer"
+        else:
+            body = GraphRenderer(bp, g).render()
+            title = GRAPH_KIND_TITLES.get(g.kind, "Graph")
+            if g.cls in INLINE_GRAPH_CLASSES:
+                title = g.cls.replace("Animation", "Anim ").replace("Graph", " Graph").replace("  ", " ")
         out.append("")
-        out.append(f"=== {GRAPH_KIND_TITLES.get(g.kind, 'Graph')}: {g.name} ===")
+        out.append(f"=== {title}: {g.name} ===")
         if not body:
             out.append("(empty)")
         out.extend(body)
