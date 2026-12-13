@@ -47,6 +47,8 @@ class Graph:
     name: str
     kind: str  # event / function / macro / delegate / interface / other
     nodes: list[Node] = field(default_factory=list)
+    index: int = 0  # export index of the graph object
+    cls: str = "EdGraph"  # its class (AnimationStateGraph, ...)
 
 
 @dataclass
@@ -110,6 +112,14 @@ def _read_export_props(pkg: Package, pr: PropertyReader, exp) -> tuple[dict, int
     return props, r.pos
 
 
+def _as_list(value, bp: "Blueprint", what: str) -> list:
+    if isinstance(value, list):
+        return value
+    if value is not None:
+        bp.warnings.append(f"{what}: could not be decoded")
+    return []
+
+
 def _refs(value) -> list[int]:
     if isinstance(value, list):
         return [v.index for v in value if isinstance(v, Ref) and v.index]
@@ -121,12 +131,23 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
     pr = PropertyReader(pkg)
 
     bp_export = None
-    for exp in pkg.exports:
-        if exp.outer == 0 and exp.class_name.endswith("Blueprint") and "Generated" not in exp.class_name:
+    top = [e for e in pkg.exports if e.outer == 0]
+    for exp in top:
+        if exp.class_name.endswith("Blueprint") and "Generated" not in exp.class_name:
             bp_export = exp
             break
     if bp_export is None:
-        kinds = sorted({e.class_name for e in pkg.exports if e.outer == 0})
+        # Plugin Blueprint types (PaperZDAnimBP, ...) are Blueprints under another
+        # class name: recognise them by the generated class they come with.
+        generated = {e.class_name for e in top if e.class_name.endswith("GeneratedClass")}
+        for exp in top:
+            if generated and exp.class_name.endswith(("BP", "Blueprint")) and "Generated" not in exp.class_name:
+                bp_export = exp
+                break
+    if bp_export is None:
+        kinds = sorted({e.class_name for e in top})
+        if kinds == ["ObjectRedirector"] or set(kinds) == {"ObjectRedirector", "MetaData"}:
+            raise NotABlueprint("redirector left behind by a rename or move (fix up redirectors in the editor)")
         raise NotABlueprint(f"no Blueprint in package (top-level: {', '.join(kinds) or 'none'})")
 
     cache: dict[int, tuple[dict, int]] = {}
@@ -161,7 +182,7 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
         bp.parent = bp.parent[:-2]
 
     # Variables
-    for v in bp_props_holder.get("NewVariables", []) or []:
+    for v in _as_list(bp_props_holder.get("NewVariables"), bp, "variables"):
         if not isinstance(v, dict):
             continue
         vt = v.get("VarType")
@@ -181,7 +202,7 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
 
     # Interfaces
     iface_graphs: list[int] = []
-    for it in bp_props_holder.get("ImplementedInterfaces", []) or []:
+    for it in _as_list(bp_props_holder.get("ImplementedInterfaces"), bp, "interfaces"):
         if isinstance(it, dict):
             iface = it.get("Interface")
             if isinstance(iface, Ref):
@@ -201,9 +222,16 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
             if not p:
                 return None
             cls = p.get("ComponentClass")
+            if not isinstance(cls, Ref):  # older engines: class of the component template
+                tmpl = p.get("ComponentTemplate")
+                texp = pkg.export_by_index(tmpl.index) if isinstance(tmpl, Ref) and tmpl.index > 0 else None
+                cls_name = texp.class_name if texp is not None else (
+                    pkg.ref_name(tmpl.index) if isinstance(tmpl, Ref) else "?")
+            else:
+                cls_name = pkg.ref_name(cls.index)
             comp = Component(
-                name=str(p.get("InternalVariableName", pkg.ref_name(idx))),
-                cls=pkg.ref_name(cls.index) if isinstance(cls, Ref) else "?",
+                name=str(p.get("InternalVariableName") or p.get("VariableName") or pkg.ref_name(idx)),
+                cls=cls_name,
                 parent=str(p.get("ParentComponentOrVariableName", "") or ""),
             )
             for c in _refs(p.get("ChildNodes")):
@@ -226,7 +254,7 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
         seen_graphs.add(idx)
         exp = pkg.export_by_index(idx)
         gp = props_of(idx)
-        graph = Graph(name=exp.name, kind=kind)
+        graph = Graph(name=exp.name, kind=kind, index=idx, cls=exp.class_name)
         node_refs = _refs(gp.get("Nodes"))
         if not node_refs:
             node_refs = [e.index for e in pkg.exports if e.outer == idx]
@@ -246,6 +274,8 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
                         bp.warnings.append(f"{graph.name}/{nexp.name}: pins not decoded")
                 else:
                     node.pins = pins
+            if not node.pins and isinstance(props.get("Pins"), list):
+                node.pins = _legacy_pins(pkg, props_of, ni, props["Pins"])
             graph.nodes.append(node)
             bp.nodes_by_index[ni] = node
         # Sub graphs (collapsed nodes, composite graphs) appear as nested exports.
@@ -265,6 +295,41 @@ def load(path: str, data: bytes | None = None) -> Blueprint:
             if outer is not None and outer.class_name.endswith("Blueprint"):
                 add_graph(exp.index, "other")
     return bp
+
+
+def _legacy_pins(pkg: Package, props_of, owner: int, refs: list) -> list[Pin]:
+    """Pins saved as separate EdGraphPin objects (Blueprints last saved before UE 4.14)."""
+
+    def link(ref) -> tuple[int, str] | None:
+        if not isinstance(ref, Ref) or ref.index <= 0:
+            return None
+        exp = pkg.export_by_index(ref.index)
+        return (exp.outer, str(ref.index)) if exp is not None else None
+
+    pins = []
+    for ref in refs:
+        if not isinstance(ref, Ref) or ref.index <= 0:
+            continue
+        d = props_of(ref.index)
+        t = d.get("PinType")
+        pin = Pin(id=str(ref.index), owner=owner, name=str(d.get("PinName", "")))
+        friendly = d.get("PinFriendlyName")
+        pin.friendly_name = friendly if isinstance(friendly, str) else ""
+        pin.direction = 1 if str(d.get("Direction", "")).endswith("Output") else 0
+        if isinstance(t, PinType):
+            pin.type = t
+        pin.default_value = str(d.get("DefaultValue", "") or "")
+        pin.autogen_default = str(d.get("AutogeneratedDefaultValue", "") or "")
+        obj = d.get("DefaultObject")
+        pin.default_object = obj.index if isinstance(obj, Ref) else 0
+        text = d.get("DefaultTextValue")
+        pin.default_text = text if isinstance(text, str) else ""
+        pin.linked_to = [x for x in map(link, d.get("LinkedTo", []) or []) if x]
+        pin.sub_pins = [x for x in map(link, d.get("SubPins", []) or []) if x]
+        pin.parent_pin = link(d.get("ParentPin"))
+        pin.flags = 1 if d.get("bHidden") else 0
+        pins.append(pin)
+    return pins
 
 
 def _metadata(var: dict, key: str) -> str:

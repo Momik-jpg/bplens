@@ -21,6 +21,7 @@ VER_UE4_LOAD_FOR_EDITOR_GAME = 365
 VER_UE4_COOKED_ASSETS_IN_EDITOR_SUPPORT = 485
 VER_UE4_PRELOAD_DEPENDENCIES_IN_COOKED_EXPORTS = 507
 VER_UE4_STRUCT_GUID_IN_PROPERTY_TAG = 441
+VER_UE4_ADDED_SEARCHABLE_NAMES = 510
 VER_UE4_ADDED_SOFT_OBJECT_PATH = 514
 
 # UE5 object versions
@@ -96,7 +97,7 @@ class Package:
     # -- version helpers ------------------------------------------------------
     @property
     def engine_label(self) -> str:
-        if self.saved_by and not self.saved_by.startswith("0.0.0"):
+        if self.saved_by and self.saved_by.split(".")[0] in ("4", "5"):
             return self.saved_by.split("-")[0]
         if self.file_version_ue5:
             for ver, label in _UE5_RELEASES:
@@ -174,6 +175,8 @@ def read_package(path: str, data: bytes | None = None) -> Package:
         raise ParseError("file too small to be a .uasset")
     tag = r.u32()
     if tag != PACKAGE_FILE_TAG:
+        if data[:40].startswith(b"version https://git-lfs.github.com/spec/"):
+            raise ParseError("this is a Git LFS pointer, not the asset itself (run `git lfs pull` first)")
         raise ParseError("not an Unreal asset file (.uasset/.umap)")
     legacy = r.i32()
     if legacy > -3 or legacy < -9:
@@ -223,7 +226,8 @@ def read_package(path: str, data: bytes | None = None) -> Package:
             r.i32()
         r.i32()  # depends offset
         r.i32(), r.i32()  # soft package references
-        r.i32()  # searchable names offset
+        if ue4 >= VER_UE4_ADDED_SEARCHABLE_NAMES:
+            r.i32()  # searchable names offset
         r.i32()  # thumbnail table offset
         if ue5 >= VER_UE5_IMPORT_TYPE_HIERARCHIES:
             r.i32(), r.i32()

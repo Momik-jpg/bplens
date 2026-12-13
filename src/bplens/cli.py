@@ -14,6 +14,7 @@ from .api import (
     BlueprintError,
     find_assets,
     find_blueprints,
+    lfs_pointers,
     git_show,
     load_blueprint,
     search,
@@ -39,6 +40,8 @@ def cmd_show(args) -> int:
             paths.append(p)
     if not paths:
         print("bplens: no Blueprint assets found", file=sys.stderr)
+        for p in args.paths:
+            _lfs_hint(p)
         return 2
     status = 0
     results = []
@@ -223,7 +226,17 @@ def cmd_scan(args) -> int:
         ok += 1 if not bp.warnings else 0
         bad += 1 if bp.warnings else 0
     print(f"\n{ok + bad} Blueprints, {ok} fully decoded")
+    _lfs_hint(args.path)
     return 0
+
+
+def _lfs_hint(path: str) -> None:
+    if not os.path.isdir(path):
+        return
+    n = len(lfs_pointers(path))
+    if n:
+        print(f"bplens: {n} .uasset file(s) are Git LFS pointers, not the assets. "
+              "Run `git lfs pull` to download them.", file=sys.stderr)
 
 
 QUICKSTART = """bplens {version}: read Unreal Engine Blueprints as text

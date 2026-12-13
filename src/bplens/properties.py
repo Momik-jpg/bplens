@@ -199,6 +199,16 @@ class PropertyReader:
             return self._read_struct(r, t.arg(0), end, native, depth)
         if n == "ArrayProperty":
             return self._read_array(r, t, end, depth)
+        if n == "SetProperty":
+            inner = t.inner[0] if t.inner else TypeName("")
+            if inner.name == "StructProperty":
+                raise ParseError("sets of structs are not decoded")
+            removed = r.i32()
+            if removed < 0 or removed > 1 << 16:
+                raise ParseError("bad set")
+            for _ in range(removed):
+                self._read_value(r, inner, 0, end, False, None, depth)
+            return self._read_array(r, t, end, depth)
         if n in ("DelegateProperty",):
             obj = r.i32()
             return (Ref(obj), r.fname())
@@ -222,6 +232,12 @@ class PropertyReader:
             from .pins import read_pin_type
 
             save = r.pos
+            if not self.ue5 and self.ue4 < VER_UE4_LAST_STRING_PIN_TYPE:
+                # Older engines store the pin category as strings.
+                legacy = _read_string_pin_type(r, end)
+                if legacy is not None:
+                    return legacy
+                r.pos = save
             for single in ((True, False) if self.ue5 else (False,)):
                 r.pos = save
                 try:
@@ -248,7 +264,7 @@ class PropertyReader:
         if inner.name == "StructProperty":
             struct = inner.arg(0)
             native = None
-            if not self.complete_types:
+            if not self.complete_types and self.ue4 >= VER_UE4_INNER_ARRAY_TAG_INFO:
                 # Legacy layout repeats a full tag for the inner struct.
                 r.fname()
                 r.fname()
@@ -270,6 +286,43 @@ class PropertyReader:
         for _ in range(count):
             out.append(self._read_value(r, inner, 0, end, False, None, depth))
         return out
+
+
+# Up to about UE 4.18 FEdGraphPinType keeps its category as FString instead of FName.
+VER_UE4_LAST_STRING_PIN_TYPE = 516
+# Before this version an array of structs has no inner tag naming the struct.
+VER_UE4_INNER_ARRAY_TAG_INFO = 500
+
+
+def _read_string_pin_type(r: Reader, end: int):
+    """FEdGraphPinType as written by old engines (categories as strings, bIsArray flag).
+
+    Returns None when the bytes do not look like one, so the caller can try the
+    newer layout."""
+    from .pins import PinType
+
+    start = r.pos
+    for member_ref, const in ((True, True), (False, True), (False, False)):
+        r.pos = start
+        try:
+            t = PinType(category=r.fstring(), subcategory=r.fstring(), sub_object=r.i32())
+            if not t.category or not t.category.isprintable() or len(t.category) > 64:
+                raise ParseError("not a pin category")
+            t.container = 1 if r.bool32() else 0
+            t.is_reference = r.bool32()
+            r.bool32()  # weak pointer
+            if member_ref:
+                r.i32()
+                r.fname()
+                r.skip(16)
+            if const:
+                t.is_const = r.bool32()
+        except ParseError:
+            continue
+        if r.pos == end or r.pos < end and member_ref and const:
+            return t
+    r.pos = start
+    return None
 
 
 class _Indexed(list):

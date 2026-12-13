@@ -69,6 +69,22 @@ def find_assets(root: str) -> list[str]:
     return out
 
 
+LFS_POINTER = b"version https://git-lfs.github.com/spec/"
+
+
+def lfs_pointers(root: str) -> list[str]:
+    """Asset files that are Git LFS pointers (the real file was never downloaded)."""
+    out = []
+    for path in find_assets(root):
+        try:
+            with open(path, "rb") as fh:
+                if fh.read(len(LFS_POINTER)) == LFS_POINTER:
+                    out.append(path)
+        except OSError:
+            continue
+    return out
+
+
 def find_blueprints(root: str) -> list[str]:
     """Asset files that look like Blueprints (cheap check on the name table)."""
     out = []
