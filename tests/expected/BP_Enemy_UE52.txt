@@ -1,0 +1,106 @@
+Blueprint BP_Enemy : PaperZDCharacter
+
+components:
+  collisionPatrolWalkingCheck: BoxComponent
+  collisionApplyDamage: BoxComponent
+  collisionReceiveDamage: BoxComponent
+
+variables:
+  canApplyDamage: bool  [instance-editable]
+  canPatrolWalking: bool  [instance-editable]
+  isDead: bool
+  isMovingRight?: bool
+  patrolWalkingIdleDelay: float  [instance-editable]
+
+=== Event Graph: EventGraph ===
+on AnyDamage(Damage: float, DamageType: DamageType, InstigatedBy: Controller, DamageCauser: Actor):
+  DoOnce()
+  startAnimReceiveDamage()
+  onDeath(Damage Causer=DamageCauser)
+
+on BeginPlay():
+  isMovingRight? = (GetActorRotation().Yaw == 0)
+
+on changeActorRotationByMovingDirection(isMovingRight?: bool):
+  isMovingRight? = isMovingRight?
+  SetActorRotation(NewRotation.Yaw=(isMovingRight? ? 0.0 : 180.0))
+
+on collisionApplyDamage.OnComponentBeginOverlap(OverlappedComponent: PrimitiveComponent, OtherActor: Actor, OtherComp: PrimitiveComponent, OtherBodyIndex: int, bFromSweep: bool, SweepResult: HitResult&):
+  // Aplica dano ao jogador
+  if (OtherActor == getPlayerReference()) && canApplyDamage && !isDead && getPlayerReference().canReceiveDamage:
+    ApplyDamage(DamagedActor=getPlayerReference(), BaseDamage=1.0)
+
+on onDeath(Damage Causer: Actor):
+  DoOnce()
+  sequence:
+    [0]:
+      canPatrolWalking = false
+      isDead = true
+      SetActorEnableCollision()
+      sequence:
+        [0]:
+          LaunchCharacter(LaunchVelocity.Y=50.0, LaunchVelocity.Z=250.0, bXYOverride=true, bZOverride=true)
+          Timeline Timeline#0.Play()
+        [1]:
+          if Damage Causer == getPlayerReference():
+            getPlayerReference().Launch()
+            getPlayerReference().StartCameraShakeApplyDamage()
+            PlaySound2D(Sound=enemyDamage)
+    [1]:
+      collisionApplyDamage.DestroyComponent()
+
+on onHitComponent(HitComponent: PrimitiveComponent, OtherActor: Actor, OtherComp: PrimitiveComponent, NormalImpulse: Vector, Hit: HitResult&):
+  // Walking Patroll
+  FlipFlop()  @FlipFlop#3
+    on A:
+      changeActorRotationByMovingDirection(isMovingRight?=FlipFlop.IsA)  @changeActorRotationByMovingDirection#16
+    on B:
+      goto changeActorRotationByMovingDirection#16
+
+on setWalkingPatrol():
+  // Apenas se o inimigo estiver vivo
+  sequence:
+    [0]:
+      // Direção do movemento atual
+      AddMovementInput(WorldDirection=(1.0, 0.0, 0.0), ScaleValue=(isMovingRight? ? 1.0 : -1.0))
+    [1]:
+      // Alterna o movement se bater em algo
+      Bind CapsuleComponent.OnComponentHit(Event=onHitComponent)
+    [2]:
+      // Walking Patroll
+      checkLedgePatrolWalking()
+      if checkLedgePatrolWalking.canContinueWalking?:
+        pass
+      else:
+        if patrolWalkingIdleDelay == 0:
+          goto FlipFlop#3
+        else:
+          canPatrolWalking = false
+          Delay(Duration=patrolWalkingIdleDelay)
+          canPatrolWalking = true
+          goto FlipFlop#3
+
+on startAnimReceiveDamage():
+  AnimationComponent.AnimInstance.JumpToNode(JumpName='onReceiveDamage')
+  PlaySound2D(Sound=enemyDamage)
+
+on Tick(DeltaSeconds: float):
+  checkCanPatrolWalking()
+  if checkCanPatrolWalking():
+    setWalkingPatrol()
+
+=== Function: changeSpriteDirection ===
+function changeSpriteDirection():
+  Sprite.SetWorldScale3D(NewScale.X=(Sprite.GetComponentScale().X * -1.0), NewScale.Y=Sprite.GetComponentScale().Y, NewScale.Z=Sprite.GetComponentScale().Z)
+
+=== Function: checkCanPatrolWalking ===
+function checkCanPatrolWalking() -> (ReturnValue: bool):
+  return ReturnValue=(canPatrolWalking && !CharacterMovement.IsFalling())
+
+=== Function: checkLedgePatrolWalking ===
+function checkLedgePatrolWalking() -> (canContinueWalking?: bool):
+  return canContinueWalking?=(CharacterMovement.CurrentFloor.Walkable Floor && (Array_Length(TargetArray=collisionPatrolWalkingCheck.GetOverlappingActors()) > 0))
+
+=== Function: UserConstructionScript ===
+function UserConstructionScript():
+  pass

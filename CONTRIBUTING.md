@@ -27,6 +27,7 @@ bplens has no runtime dependencies and should stay that way. Python 3.10 or newe
 | `src/bplens/pins.py` | Reads the pins (and wires) stored after each node |
 | `src/bplens/blueprint.py` | Builds the Blueprint: variables, components, graphs, nodes |
 | `src/bplens/render.py` | Turns graphs into text |
+| `src/bplens/anim.py` | Anim graphs: pose trees, state machines and transitions |
 | `src/bplens/cli.py` | Command line |
 | `src/bplens/mcp_server.py` | MCP server for AI agents |
 

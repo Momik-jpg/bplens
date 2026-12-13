@@ -43,7 +43,8 @@ Blueprints are binary files. `git diff` only says `Binary files differ`, pull re
 | **Only logic shows up** | Moving nodes around in the editor changes nothing in the output. Changing a value, a wire or a node does. |
 | **Pull request comments** | A GitHub Action posts the Blueprint diff on every pull request. |
 | **AI agents** | A built-in MCP server lets Claude Code, Cursor, Codex and others read, search and diff your Blueprints. |
-| **UE 4.19 to 5.8** | Tested on 326 real Blueprints (about 11,800 nodes) from 10 open-source Unreal projects. |
+| **UE 4.19 to 5.8** | Tested on over 500 real Blueprints (about 19,000 nodes) from 18 open-source Unreal projects. Older StarterContent Blueprints (back to 4.11) work too. |
+| **Animation Blueprints** | State machines, states, transitions with their conditions, and the pose graph, as readable text. |
 
 ## What the output looks like
 
@@ -80,6 +81,36 @@ on AnyDamage(Damage: float, DamageType: DamageType, InstigatedBy: Controller, Da
 - `if`, `else`, `sequence`, `switch`, loops and `on <pin>:` blocks mirror the exec pins.
 - When two wires merge into one node, the node gets a label (`@DoOnce#4`) and later paths say `goto DoOnce#4`.
 - Inputs that still have their default value are left out, so the text stays short.
+
+### Animation Blueprints
+
+The AnimGraph is printed as a pose tree with every state machine inline (from an open-source third person project):
+
+```text
+=== Anim Graph: AnimGraph ===
+cached pose 'Locomotion' =
+  state machine Locomotion:
+    entry -> Idle
+    state Idle:
+      SequencePlayer(Sequence=A_Idle)
+    state Walk / Run:
+      BlendSpacePlayer(BlendSpace=BS_WalkRun, Speed=GroundSpeed)
+    alias To Injured (from Walk / Run, Idle)
+    Idle -> Walk / Run when ShouldMove
+    Walk / Run -> Idle when !ShouldMove  [blend=0.3s]
+    Jump -> Fall Loop when animation finishes  [blend=0.3s]
+
+output pose:
+  Slot(SlotName=DefaultSlot)
+  LayeredBoneBlend()
+    Base Pose:
+      cached pose 'Locomotion'
+    Blend Poses 0:
+      Slot(SlotName=UpperBody)
+      cached pose 'Locomotion'
+```
+
+A node with one pose input takes it from the line below it. A node with several inputs lists each one under its pin name.
 
 ## Install
 
@@ -198,11 +229,11 @@ Then ask things like *"Explain what BP_Player does when it takes damage"*, *"Whi
 | | |
 |---|---|
 | Engine versions | UE 4.19 to 5.8 editor assets (the files in your `Content` folder) |
-| Asset types | Blueprint classes, Widget Blueprints, Animation Blueprints (event graph), Blueprint Function Libraries, Interfaces |
-| Shown | Parent class, interfaces, components, variables with defaults and flags, event graphs, functions with parameters, return values and local variables, macros, collapsed graphs, event dispatchers, comments |
-| Not supported | Cooked or packaged game files (`.uasset` + `.uexp` from a build), UE 4.18 and older, anim state machines and Material graphs as flow text |
+| Asset types | Blueprint classes, Widget Blueprints, Animation Blueprints (event graph, anim graph and state machines), PaperZD Animation Blueprints, Blueprint Function Libraries, Interfaces |
+| Shown | Parent class, interfaces, components, variables with defaults and flags, event graphs, functions with parameters, return values and local variables, macros, collapsed graphs, event dispatchers, comments, pose graphs, states and transitions |
+| Not supported | Cooked or packaged game files (`.uasset` + `.uexp` from a build), Material graphs, Control Rig and Niagara graphs |
 
-Tested on 326 Blueprints (about 11,800 nodes) from 10 public Unreal projects on GitHub, UE 4.27 to 5.8, including a large sky/weather Blueprint with over 8,000 lines of output and a full animation-ready character setup. Every one of them decodes without errors.
+Tested on over 500 Blueprints (about 19,000 nodes) from 18 public Unreal projects on GitHub, UE 4.11 to 5.8, including a large sky/weather Blueprint with over 8,000 lines of output, full Animation Blueprints with several state machines, and the StarterContent Blueprints every new project gets. Every one of them decodes without errors. UE 4.19 and newer is the main target; older assets are read on a best-effort basis.
 
 If a node can't be fully decoded, bplens still prints the rest and adds a note at the end. Please [open an issue](https://github.com/Momik-jpg/bplens/issues) with the engine version, and if you can, the `.uasset` file.
 
@@ -212,7 +243,7 @@ If a node can't be fully decoded, bplens still prints the rest and adds a note a
 
 **Do I need Unreal installed?** No. It reads the `.uasset` bytes directly.
 
-**My repo uses Git LFS.** That works. Git hands bplens the real file. In the GitHub Action, check out with `lfs: true`.
+**My repo uses Git LFS.** That works. Git hands bplens the real file. In the GitHub Action, check out with `lfs: true`. If you cloned without LFS, the `.uasset` files are only small pointer files: bplens tells you so, and `git lfs pull` fetches the real ones.
 
 **Packaged game files don't work.** Correct. Cooked files from a build have the editor graph stripped out. bplens reads the assets in your project's `Content` folder.
 

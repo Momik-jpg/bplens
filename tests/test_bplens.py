@@ -168,3 +168,53 @@ def test_color_flag_before_file(capsys):
     path = str(HERE / "fixtures" / "BP_Actor_Empty_UE54.uasset")
     assert main(["--color", "never", path]) == 0
     assert "\033[" not in capsys.readouterr().out
+
+
+def test_anim_blueprint_state_machines():
+    text = to_text(str(HERE / "fixtures" / "ABP_Player_UE52.uasset"))
+    assert "=== Anim Graph: AnimGraph ===" in text
+    assert "state machine Locomotion:" in text
+    assert "entry -> Idle" in text
+    assert "    state Walk / Run:\n      BlendSpacePlayer(BlendSpace=BS_WalkRun, Speed=GroundSpeed)" in text
+    assert "Walk / Run -> Idle when !ShouldMove  [blend=0.3s]" in text
+    assert "Jump -> Fall Loop when animation finishes" in text
+    assert "alias To Injured (from Walk / Run, Idle)" in text
+    assert "cached pose 'Main States' =" in text
+    assert "Slot(SlotName=UpperBody)" in text
+    # States and transitions are printed inside the anim graph, not as empty graphs of their own.
+    assert "=== Collapsed Graph" not in text
+    assert "(empty)" not in text
+
+
+def test_event_graph_details():
+    text = to_text(str(HERE / "fixtures" / "BP_Enemy_UE52.uasset"))
+    # Select on a bool reads as a conditional expression.
+    assert "ScaleValue=(isMovingRight? ? 1.0 : -1.0)" in text
+    # Split struct pins read as fields, and K2_ prefixes are dropped.
+    assert "isMovingRight? = (GetActorRotation().Yaw == 0)" in text
+    assert "SetActorRotation(NewRotation.Yaw=" in text
+    # Component events and delegate bindings name their target.
+    assert "on collisionApplyDamage.OnComponentBeginOverlap(" in text
+    assert "Bind CapsuleComponent.OnComponentHit(Event=onHitComponent)" in text
+
+
+def test_git_lfs_pointer_is_explained(tmp_path):
+    p = tmp_path / "BP_Pointer.uasset"
+    p.write_text("version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 12\n")
+    with pytest.raises(BlueprintError, match="git lfs pull"):
+        load_blueprint(str(p))
+
+
+def test_old_string_pin_type():
+    # Engines before 4.19 save FEdGraphPinType with string categories.
+    from bplens.properties import _read_string_pin_type
+    from bplens.reader import Reader
+
+    def fstr(s):
+        b = s.encode() + b"\0"
+        return len(b).to_bytes(4, "little") + b
+
+    data = fstr("float") + fstr("") + b"\0" * 4 + (1).to_bytes(4, "little") + b"\0" * 8 \
+        + b"\0" * 28 + b"\0" * 4
+    t = _read_string_pin_type(Reader(data, 0, ["None"]), len(data))
+    assert t is not None and t.category == "float" and t.container == 1
