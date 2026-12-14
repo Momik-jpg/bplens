@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/Unreal%20Engine-4.19%20to%205.8-black" alt="Unreal Engine 4.19 to 5.8">
   <img src="https://img.shields.io/badge/dependencies-none-brightgreen" alt="No dependencies">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--ND%204.0-lightgrey" alt="CC BY-NC-ND 4.0 license"></a>
 </p>
 
 **bplens reads Unreal Engine Blueprints (`.uasset`) and prints them as text.** So `git diff`, pull request reviews and AI coding agents finally see what is inside your Blueprints, without opening the editor.
@@ -274,4 +274,6 @@ The tests use real `.uasset` files from other open-source projects, listed in [t
 
 ## License
 
-MIT. Unreal and Unreal Engine are trademarks of Epic Games, Inc. This project is not affiliated with Epic Games.
+This project is licensed under [Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International](LICENSE) (CC BY-NC-ND 4.0). You may copy and share it with credit. Selling it or other commercial use is not allowed, and neither is distributing modified versions. Versions published before this change remain under their previous license (MIT). Test fixtures and bundled examples keep their own licenses (see their NOTICE files).
+
+Unreal and Unreal Engine are trademarks of Epic Games, Inc. This project is not affiliated with Epic Games.

@@ -8,12 +8,12 @@ version = "0.2.0"
 description = "Read Unreal Engine Blueprints (.uasset) as text: git diffs, code review and AI agents. No editor needed."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = { text = "CC-BY-NC-ND-4.0" }
 authors = [{ name = "Momik" }]
 keywords = ["unreal", "unreal-engine", "blueprint", "uasset", "git", "diff", "mcp", "gamedev"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
+  "License :: Free for non-commercial use",
   "Operating System :: OS Independent",
   "Topic :: Software Development :: Version Control :: Git",
   "Topic :: Games/Entertainment",
