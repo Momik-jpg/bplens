@@ -274,6 +274,6 @@ The tests use real `.uasset` files from other open-source projects, listed in [t
 
 ## License
 
-The [project license](LICENSE) covers the original project material. You may use, modify, and redistribute the original or modified material, for noncommercial purposes if you retain credit to Andrin Maag (Momik-jpg) and include the full license when redistributing it. Use must comply with applicable law. The material is provided without warranty or liability to the extent permitted by law. Earlier licenses remain valid for the versions they cover. Test fixtures and bundled examples keep their own terms (see their NOTICE files).
+The [project license](LICENSE) covers the original project material. You may use, modify, redistribute and sell the software, including commercially. The first CHF 10,000 of revenue from the software per provider, project and calendar year is royalty-free. A 5% royalty is due on the portion above that amount. CHF 12,000 in revenue therefore results in a CHF 100 royalty. When redistributing, retain credit to Andrin Maag (Momik-jpg), other copyright notices and the license text. Use must comply with applicable law. The material is provided without warranty or liability to the extent permitted by law. Test fixtures and bundled examples keep the terms stated in their NOTICE files.
 
 Unreal and Unreal Engine are trademarks of Epic Games, Inc. This project is not affiliated with Epic Games.
