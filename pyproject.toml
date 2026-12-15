@@ -13,7 +13,6 @@ authors = [{ name = "Momik" }]
 keywords = ["unreal", "unreal-engine", "blueprint", "uasset", "git", "diff", "mcp", "gamedev"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "License :: Free for non-commercial use",
   "Operating System :: OS Independent",
   "Topic :: Software Development :: Version Control :: Git",
   "Topic :: Games/Entertainment",
